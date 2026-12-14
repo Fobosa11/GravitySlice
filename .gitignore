@@ -1,0 +1,16 @@
+# Godot import/cache
+.godot/
+
+# Собранные артефакты (APK публикуется в GitHub Releases, не в git)
+build/
+*.apk
+*.aab
+*.idsig
+
+# Логи и временные файлы
+*.log
+*.tmp
+
+# OS/editor
+.DS_Store
+Thumbs.db

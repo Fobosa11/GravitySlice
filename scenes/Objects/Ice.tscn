@@ -1,0 +1,14 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ObjectBase.gd" id="1_object"]
+
+[node name="Ice" type="RigidBody2D"]
+mass = 1.2
+script = ExtResource("1_object")
+kind = 3
+body_radius = 49.0
+score = 15
+slices_required = 1
+sliceable = true
+min_slice_speed = 0.0
+target_fragments = 2

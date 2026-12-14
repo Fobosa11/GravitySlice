@@ -1,0 +1,14 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ObjectBase.gd" id="1_object"]
+
+[node name="Stone" type="RigidBody2D"]
+mass = 4.8
+script = ExtResource("1_object")
+kind = 1
+body_radius = 51.0
+score = 25
+slices_required = 1
+sliceable = true
+min_slice_speed = 1350.0
+target_fragments = 4

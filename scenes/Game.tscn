@@ -1,0 +1,39 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://scripts/GameManager.gd" id="1_game"]
+[ext_resource type="Script" path="res://scripts/GameBackground.gd" id="2_background"]
+[ext_resource type="Script" path="res://scripts/Effects.gd" id="3_effects"]
+[ext_resource type="Script" path="res://scripts/GravityManager.gd" id="4_gravity"]
+[ext_resource type="Script" path="res://scripts/SliceSystem.gd" id="5_slice"]
+[ext_resource type="PackedScene" path="res://scenes/UI/HUD.tscn" id="6_hud"]
+
+[node name="Game" type="Node2D"]
+script = ExtResource("1_game")
+
+[node name="Background" type="Node2D" parent="."]
+script = ExtResource("2_background")
+
+[node name="Walls" type="Node2D" parent="."]
+
+[node name="Targets" type="Node2D" parent="."]
+
+[node name="Objects" type="Node2D" parent="."]
+
+[node name="Fragments" type="Node2D" parent="."]
+
+[node name="Effects" type="Node2D" parent="."]
+script = ExtResource("3_effects")
+
+[node name="Gravity" type="Node" parent="."]
+script = ExtResource("4_gravity")
+
+[node name="SliceSystem" type="Node2D" parent="."]
+script = ExtResource("5_slice")
+
+[node name="Camera2D" type="Camera2D" parent="."]
+position = Vector2(360, 640)
+
+[node name="HUDLayer" type="CanvasLayer" parent="."]
+layer = 10
+
+[node name="HUD" parent="HUDLayer" instance=ExtResource("6_hud")]

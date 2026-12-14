@@ -1,0 +1,14 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ObjectBase.gd" id="1_object"]
+
+[node name="Wood" type="RigidBody2D"]
+mass = 2.4
+script = ExtResource("1_object")
+kind = 4
+body_radius = 48.0
+score = 20
+slices_required = 2
+sliceable = true
+min_slice_speed = 0.0
+target_fragments = 2
