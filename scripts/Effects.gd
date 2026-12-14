@@ -106,6 +106,27 @@ func explosion(position: Vector2) -> void:
 	_start()
 
 
+## Показать одиночный спрайт (взрыв бомбы, вспышку разреза) и растворить его.
+func sprite_burst(sheet: String, sprite_name: String, world_position: Vector2, target_size: float, duration: float = 0.3) -> void:
+	var texture: Texture2D = AssetLibrary.get_tex(sheet, sprite_name)
+	if texture == null:
+		return
+	var sprite := Sprite2D.new()
+	sprite.texture = texture
+	sprite.global_position = world_position
+	sprite.z_index = 25
+	var width := maxf(1.0, float(texture.get_width()))
+	var base_scale := target_size / width
+	sprite.scale = Vector2.ONE * base_scale
+	add_child(sprite)
+	var tween := create_tween()
+	tween.set_parallel(true)
+	tween.tween_property(sprite, "scale", Vector2.ONE * base_scale * 1.35, duration)
+	tween.tween_property(sprite, "modulate:a", 0.0, duration)
+	tween.set_parallel(false)
+	tween.tween_callback(sprite.queue_free)
+
+
 func clear_all() -> void:
 	_particles.clear()
 	_rings.clear()

@@ -30,6 +30,9 @@ var _result_details: Label
 var _next_button: Button
 var _retry_button: Button
 var _menu_button: Button
+var _quick_retry_button: Button
+var _result_stars: HBoxContainer
+var _star_rects: Array[TextureRect] = []
 
 var _gravity_direction: Vector2 = Vector2.DOWN
 var _gravity_progress: float = 1.0
@@ -76,8 +79,8 @@ func _build_interface() -> void:
 
 	_hint_label = _new_label(
 		"СВАЙП — РЕЗАТЬ   ·   ДВОЙНОЙ ТАП — ГРАВИТАЦИЯ",
-		16,
-		Color(MUTED, 0.78),
+		14,
+		Color(MUTED, 0.9),
 		HORIZONTAL_ALIGNMENT_CENTER
 	)
 	add_child(_hint_label)
@@ -95,6 +98,20 @@ func _build_interface() -> void:
 	_announce_subtitle = _new_label("", 20, CYAN, HORIZONTAL_ALIGNMENT_CENTER)
 	_announce_subtitle.modulate.a = 0.0
 	add_child(_announce_subtitle)
+
+	# Компактная кнопка «Заново» — появляется только в головоломках.
+	_quick_retry_button = _make_button("ЗАНОВО", PINK)
+	_quick_retry_button.custom_minimum_size = Vector2(112.0, 42.0)
+	_quick_retry_button.size = Vector2(112.0, 42.0)
+	_quick_retry_button.add_theme_font_size_override("font_size", 15)
+	_quick_retry_button.visible = false
+	var restart_icon := AssetLibrary.get_tex("ui", "icon_restart")
+	if restart_icon != null:
+		_quick_retry_button.icon = restart_icon
+		_quick_retry_button.expand_icon = true
+		_quick_retry_button.add_theme_constant_override("icon_max_width", 18)
+	_quick_retry_button.pressed.connect(func() -> void: retry_pressed.emit())
+	add_child(_quick_retry_button)
 
 	_flash = ColorRect.new()
 	_flash.name = "Flash"
@@ -131,6 +148,9 @@ func _build_result_overlay() -> void:
 	panel_style.shadow_size = 24
 	panel_style.set_content_margin_all(30)
 	panel.add_theme_stylebox_override("panel", panel_style)
+	var panel_texture := UIStyle.panel_style("panel_main", Color(0.12, 0.12, 0.24, 0.96), 30.0)
+	if panel_texture != null:
+		panel.add_theme_stylebox_override("panel", panel_texture)
 	center.add_child(panel)
 
 	var box := VBoxContainer.new()
@@ -142,6 +162,19 @@ func _build_result_overlay() -> void:
 	_result_title.add_theme_color_override("font_outline_color", Color("20113a"))
 	_result_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(_result_title)
+
+	_result_stars = HBoxContainer.new()
+	_result_stars.alignment = BoxContainer.ALIGNMENT_CENTER
+	_result_stars.add_theme_constant_override("separation", 10)
+	_result_stars.visible = false
+	for i in range(3):
+		var star := TextureRect.new()
+		star.custom_minimum_size = Vector2(44.0, 44.0)
+		star.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		star.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		_result_stars.add_child(star)
+		_star_rects.append(star)
+	box.add_child(_result_stars)
 
 	_result_details = _new_label("", 21, Color("c6c8ee"), HORIZONTAL_ALIGNMENT_CENTER)
 	_result_details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -158,6 +191,22 @@ func _build_result_overlay() -> void:
 	box.add_child(_retry_button)
 	_menu_button = _make_button("В МЕНЮ", MUTED)
 	box.add_child(_menu_button)
+
+	var next_icon := AssetLibrary.get_tex("ui", "icon_arrow_right")
+	if next_icon != null:
+		_next_button.icon = next_icon
+		_next_button.expand_icon = true
+		_next_button.add_theme_constant_override("icon_max_width", 22)
+	var retry_icon := AssetLibrary.get_tex("ui", "icon_restart")
+	if retry_icon != null:
+		_retry_button.icon = retry_icon
+		_retry_button.expand_icon = true
+		_retry_button.add_theme_constant_override("icon_max_width", 22)
+	var menu_icon := AssetLibrary.get_tex("ui", "icon_home")
+	if menu_icon != null:
+		_menu_button.icon = menu_icon
+		_menu_button.expand_icon = true
+		_menu_button.add_theme_constant_override("icon_max_width", 22)
 
 	_next_button.pressed.connect(func() -> void: next_pressed.emit())
 	_retry_button.pressed.connect(func() -> void: retry_pressed.emit())
@@ -190,6 +239,7 @@ func _make_button(text: String, color: Color) -> Button:
 	button.add_theme_stylebox_override("hover", _button_style(color, 0.22))
 	button.add_theme_stylebox_override("pressed", _button_style(color, 0.36))
 	button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	UIStyle.apply_button_textures(button, color)
 	return button
 
 
@@ -230,8 +280,11 @@ func _layout() -> void:
 	_announce_subtitle.position = Vector2(40.0, viewport_size.y * 0.33 + 68.0)
 	_announce_subtitle.size = Vector2(viewport_size.x - 80.0, 34.0)
 
-	_hint_label.position = Vector2(20.0, viewport_size.y - 54.0)
-	_hint_label.size = Vector2(viewport_size.x - 40.0, 26.0)
+	_hint_label.position = Vector2(50.0, viewport_size.y - 92.0)
+	_hint_label.size = Vector2(viewport_size.x - 100.0, 46.0)
+
+	_quick_retry_button.position = Vector2(viewport_size.x - 140.0, viewport_size.y - 150.0)
+	_quick_retry_button.size = Vector2(112.0, 42.0)
 
 
 func set_score(value: int) -> void:
@@ -267,11 +320,28 @@ func set_gravity_countdown(progress: float, visible_countdown: bool = true) -> v
 
 
 func set_puzzle_hint() -> void:
-	_hint_label.text = "РАЗРЕЖЬ ФРУКТ ТАК, ЧТОБЫ ОСКОЛКИ УПАЛИ В ЦЕЛИ"
+	set_hint("РАЗРЕЖЬ ФРУКТ ТАК, ЧТОБЫ ОСКОЛКИ УПАЛИ В ЦЕЛИ")
 
 
 func set_standard_hint() -> void:
-	_hint_label.text = "СВАЙП — РЕЗАТЬ   ·   ДВОЙНОЙ ТАП — ГРАВИТАЦИЯ"
+	set_hint("СВАЙП — РЕЗАТЬ   ·   ДВОЙНОЙ ТАП — ГРАВИТАЦИЯ")
+
+
+func set_hint(text: String) -> void:
+	var uppercase := text.to_upper()
+	# Без autowrap: вручную переносим длинную подсказку на две строки,
+	# чтобы она гарантированно оставалась над нижним краем экрана.
+	if uppercase.length() > 68:
+		var split := uppercase.find(" ", 52)
+		if split < 0:
+			split = uppercase.find(" ", 34)
+		if split > 0:
+			uppercase = uppercase.substr(0, split) + "\n" + uppercase.substr(split + 1)
+	_hint_label.text = uppercase
+
+
+func set_retry_visible(value: bool) -> void:
+	_quick_retry_button.visible = value
 
 
 func announce(title: String, subtitle: String = "") -> void:
@@ -334,7 +404,15 @@ func popup_points(screen_position: Vector2, text: String, color: Color = GOLD) -
 	tween.tween_callback(label.queue_free)
 
 
-func show_result(won: bool, title: String, details: String, show_next: bool, next_label: String = "ДАЛЬШЕ") -> void:
+func show_result(
+	won: bool,
+	title: String,
+	details: String,
+	show_next: bool,
+	next_label: String = "ДАЛЬШЕ",
+	menu_label: String = "В МЕНЮ",
+	stars: int = 0
+) -> void:
 	_result_title.text = title
 	_result_title.add_theme_color_override("font_color", Color("9dffb0") if won else Color("ff7f9e"))
 	_result_details.text = details
@@ -342,6 +420,15 @@ func show_result(won: bool, title: String, details: String, show_next: bool, nex
 	_next_button.text = next_label
 	_retry_button.visible = true
 	_menu_button.visible = true
+	_menu_button.text = menu_label
+	_result_stars.visible = stars > 0
+	if stars > 0:
+		for i in range(3):
+			var star_tex := AssetLibrary.get_tex("ui", "star_full" if i < stars else "star_empty")
+			_star_rects[i].texture = star_tex
+			_star_rects[i].visible = star_tex != null
+		# Если нарезка ещё не выполнена, звёзды остаются в тексте.
+		_result_stars.visible = _star_rects[0].texture != null
 	_overlay.visible = true
 	_overlay.modulate.a = 0.0
 	var tween := create_tween()
@@ -372,16 +459,25 @@ func _draw() -> void:
 	else:
 		draw_arc(center, 34.0, 0.0, TAU, 40, Color(ring_color, 0.5), 2.0, true)
 
-	# Стрелка направления гравитации.
+	# Стрелка направления гравитации. Если есть атлас — используем готовую иконку.
 	var direction := _gravity_direction
 	if direction.length_squared() < 0.01:
 		direction = Vector2.DOWN
-	var tip := center + direction * 20.0
-	var tail := center - direction * 9.0
-	draw_line(tail, tip, ring_color, 4.0, true)
-	var perpendicular := Vector2(-direction.y, direction.x)
-	draw_line(tip, tip - direction * 9.0 + perpendicular * 6.5, ring_color, 3.0, true)
-	draw_line(tip, tip - direction * 9.0 - perpendicular * 6.5, ring_color, 3.0, true)
+	var gravity_icon := _gravity_icon(direction)
+	if gravity_icon != null:
+		draw_texture_rect(
+			gravity_icon,
+			Rect2(center - Vector2(26.0, 26.0), Vector2(52.0, 52.0)),
+			false,
+			Color(1.0, 1.0, 1.0, 0.9)
+		)
+	else:
+		var tip := center + direction * 20.0
+		var tail := center - direction * 9.0
+		draw_line(tail, tip, ring_color, 4.0, true)
+		var perpendicular := Vector2(-direction.y, direction.x)
+		draw_line(tip, tip - direction * 9.0 + perpendicular * 6.5, ring_color, 3.0, true)
+		draw_line(tip, tip - direction * 9.0 - perpendicular * 6.5, ring_color, 3.0, true)
 
 	var caption_pos := Vector2(center.x - 47.0, center.y + 40.0)
 	draw_string(
@@ -393,3 +489,14 @@ func _draw() -> void:
 		12,
 		Color(MUTED, 0.8)
 	)
+
+
+func _gravity_icon(direction: Vector2) -> Texture2D:
+	var name := "gravity_down"
+	if direction.y < -0.5:
+		name = "gravity_up"
+	elif direction.x < -0.5:
+		name = "gravity_left"
+	elif direction.x > 0.5:
+		name = "gravity_right"
+	return AssetLibrary.get_tex("objects", name)

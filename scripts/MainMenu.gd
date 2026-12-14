@@ -3,6 +3,7 @@ extends Control
 ## Главное меню: выбор трёх режимов, локальная статистика и переход в игру.
 
 const GAME_SCENE := "res://scenes/Game.tscn"
+const PUZZLE_SELECT_SCENE := "res://scenes/PuzzleSelect.tscn"
 const CYAN := Color("5ef4ff")
 const PINK := Color("ff4fa3")
 const GOLD := Color("ffe66d")
@@ -36,7 +37,7 @@ func _build_interface() -> void:
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	center.add_child(column)
 
-	var eyebrow := _label("GRAVITY SLICE  //  OFFLINE  //  0.9", 15, Color(CYAN, 0.72), HORIZONTAL_ALIGNMENT_CENTER)
+	var eyebrow := _label("GRAVITY SLICE  //  OFFLINE  //  1.0", 15, Color(CYAN, 0.72), HORIZONTAL_ALIGNMENT_CENTER)
 	column.add_child(eyebrow)
 
 	var title := _label("ГРАВИ-РЕЖЬ", 68, Color("f5f2ff"), HORIZONTAL_ALIGNMENT_CENTER)
@@ -59,14 +60,17 @@ func _build_interface() -> void:
 	_campaign_button = _mode_button("", CYAN)
 	column.add_child(_campaign_button)
 	_campaign_button.pressed.connect(_on_campaign_pressed)
+	UIStyle.apply_icon(_campaign_button, "icon_fruit", 38)
 
 	_endless_button = _mode_button("", PINK)
 	column.add_child(_endless_button)
 	_endless_button.pressed.connect(_on_endless_pressed)
+	UIStyle.apply_icon(_endless_button, "icon_trophy", 38)
 
 	_puzzle_button = _mode_button("", GOLD)
 	column.add_child(_puzzle_button)
 	_puzzle_button.pressed.connect(_on_puzzle_pressed)
+	UIStyle.apply_icon(_puzzle_button, "icon_target", 38)
 
 	column.add_child(_separator())
 
@@ -84,6 +88,9 @@ func _build_interface() -> void:
 	tip_style.set_corner_radius_all(12)
 	tip_style.set_content_margin_all(14)
 	tip_panel.add_theme_stylebox_override("panel", tip_style)
+	var tip_texture := UIStyle.panel_style("panel_small", Color(0.16, 0.16, 0.3, 0.9), 16.0)
+	if tip_texture != null:
+		tip_panel.add_theme_stylebox_override("panel", tip_texture)
 	column.add_child(tip_panel)
 
 	var tip := _label(
@@ -95,7 +102,7 @@ func _build_interface() -> void:
 	tip.add_theme_constant_override("line_spacing", 5)
 	tip_panel.add_child(tip)
 
-	var footer := _label("НОВЫЙ ПРОТОТИП  ·  GODOT 4.x", 13, Color(MUTED, 0.55), HORIZONTAL_ALIGNMENT_CENTER)
+	var footer := _label("ВЕРСИЯ 1.0  ·  50 ГОЛОВОЛОМОК  ·  GODOT 4.x", 13, Color(MUTED, 0.55), HORIZONTAL_ALIGNMENT_CENTER)
 	column.add_child(footer)
 
 	_refresh_buttons()
@@ -138,6 +145,8 @@ func _mode_button(text: String, color: Color) -> Button:
 	button.add_theme_stylebox_override("hover", _button_style(color, 0.18))
 	button.add_theme_stylebox_override("pressed", _button_style(color, 0.32))
 	button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	# Если нарезанный атлас уже импортирован — используем неоновую текстуру кнопки.
+	UIStyle.apply_button_textures(button, color)
 	return button
 
 
@@ -196,11 +205,14 @@ func _on_endless_pressed() -> void:
 
 
 func _on_puzzle_pressed() -> void:
-	Session.start_puzzle(SaveManager.get_next_puzzle())
-	_launch_game()
+	_launch_scene(PUZZLE_SELECT_SCENE)
 
 
 func _launch_game() -> void:
+	_launch_scene(GAME_SCENE)
+
+
+func _launch_scene(scene_path: String) -> void:
 	if _launching:
 		return
 	_launching = true
@@ -208,4 +220,4 @@ func _launch_game() -> void:
 	var tween := create_tween()
 	tween.tween_property(_transition, "color:a", 1.0, 0.22)
 	await tween.finished
-	get_tree().change_scene_to_file(GAME_SCENE)
+	get_tree().change_scene_to_file(scene_path)

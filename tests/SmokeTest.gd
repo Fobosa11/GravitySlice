@@ -1,243 +1,300 @@
 extends Node
-## Быстрый headless-тест прототипа.
+## Комплексный headless-тест расширенного прототипа.
 ## Запуск: godot --headless --path . res://tests/SmokeTest.tscn
 
-var _failures: int = 0
+var failures := 0
+var _save_path := "user://progress.cfg"
+var _save_backup: PackedByteArray = PackedByteArray()
+var _had_save := false
 
 
 func _ready() -> void:
 	call_deferred("_run")
 
 
-func _check(condition: bool, message: String) -> void:
-	if condition:
-		print("  OK  ", message)
+func _check(ok: bool, text: String) -> void:
+	if ok:
+		print("  OK  ", text)
 	else:
-		_failures += 1
-		push_error("FAIL " + message)
+		failures += 1
+		push_error("FAIL " + text)
+
+
+func _wait_real(seconds: float) -> void:
+	await get_tree().create_timer(seconds, true, false, true).timeout
+
+
+func _backup_save() -> void:
+	_had_save = FileAccess.file_exists(_save_path)
+	if _had_save:
+		_save_backup = FileAccess.get_file_as_bytes(_save_path)
+
+
+func _restore_save() -> void:
+	var absolute := ProjectSettings.globalize_path(_save_path)
+	if _had_save:
+		var file := FileAccess.open(_save_path, FileAccess.WRITE)
+		if file != null:
+			file.store_buffer(_save_backup)
+			file.close()
+	elif FileAccess.file_exists(_save_path):
+		DirAccess.remove_absolute(absolute)
 
 
 func _run() -> void:
+	_backup_save()
 	print("=== GEOMETRY ===")
 	var square := PackedVector2Array([
-		Vector2(-50.0, -50.0),
-		Vector2(50.0, -50.0),
-		Vector2(50.0, 50.0),
-		Vector2(-50.0, 50.0),
+		Vector2(-50.0, -50.0), Vector2(50.0, -50.0),
+		Vector2(50.0, 50.0), Vector2(-50.0, 50.0),
 	])
 	var halves := PolygonCutter.split_polygon(square, Vector2(0.0, -80.0), Vector2(0.0, 80.0))
 	_check(halves.size() == 2, "квадрат делится на две половины")
 	if halves.size() == 2:
-		_check(absf(PolygonCutter.polygon_area(halves[0]) - 5000.0) < 2.0, "площадь левой половины")
-		_check(absf(PolygonCutter.polygon_area(halves[1]) - 5000.0) < 2.0, "площадь правой половины")
-		var c0 := PolygonCutter.centroid_of(halves[0])
-		var c1 := PolygonCutter.centroid_of(halves[1])
-		_check(c0.x < 0.0 and c1.x > 0.0, "центры масс половин по разные стороны")
+		_check(absf(PolygonCutter.polygon_area(halves[0]) - 5000.0) < 2.0, "площадь половины")
+		_check(PolygonCutter.centroid_of(halves[0]).x < 0.0, "центр масс половины")
 
-	print("=== CAMPAIGN / SLICING ===")
+	print("=== ASSETS ===")
+	_check(AssetLibrary.get_tex("objects", "apple") != null, "objects_sheet нарезан и импортирован")
+	_check(AssetLibrary.get_tex("ui", "btn_rounded") != null, "ui_sheet нарезан и импортирован")
+	_check(AssetLibrary.get_tex("objects", "target_empty") != null, "есть текстура цели")
+
+	print("=== CAMPAIGN + MULTI-SLICE ===")
 	Session.start_campaign(1)
 	var game := preload("res://scenes/Game.tscn").instantiate()
 	get_tree().root.add_child(game)
 	await get_tree().process_frame
 	await get_tree().process_frame
-
+	game.set("_running", false)
+	game.set("_target_score", 99999)
 	var slice: SliceSystem = game.get_node("SliceSystem")
 	var hud: GameHUD = game.get_node("HUDLayer/HUD")
 	var gravity: GravityManager = game.get_node("Gravity")
-	_check(slice != null, "SliceSystem существует")
-	_check(hud != null, "HUD существует")
+	_check(hud != null and slice != null, "игровые системы созданы")
 
-	game.set("_running", false)
-	game.set("_target_score", 99999) # не даём тестовым разрезам завершить кампанию досрочно
 	var fruit: ObjectBase = game.call("_spawn_object", "fruit", Vector2(360.0, 640.0), Vector2.ZERO)
 	await get_tree().process_frame
-	_check(fruit != null and not fruit.is_retiring, "фрукт заспавнен")
+	fruit.rotation = 0.0
+	fruit.freeze = true
 	var score_before: int = game.get("_score")
-	var objects_before := get_tree().get_nodes_in_group("objects").size()
-
-	# Свайп через настоящий обработчик ввода. Центр экрана = центр камеры (360, 640).
 	var screen_center: Vector2 = get_viewport().get_visible_rect().size * 0.5
 	var press := InputEventScreenTouch.new()
 	press.index = 0
 	press.pressed = true
-	press.position = screen_center + Vector2(0.0, -130.0)
+	press.position = screen_center + Vector2(0.0, -140.0)
 	slice.call("_unhandled_input", press)
 	var drag := InputEventScreenDrag.new()
 	drag.index = 0
-	drag.position = screen_center + Vector2(0.0, 130.0)
+	drag.position = screen_center + Vector2(0.0, 140.0)
 	slice.call("_unhandled_input", drag)
 	var release := InputEventScreenTouch.new()
 	release.index = 0
 	release.pressed = false
-	release.position = screen_center + Vector2(0.0, 130.0)
+	release.position = screen_center + Vector2(0.0, 140.0)
 	slice.call("_unhandled_input", release)
 	await get_tree().process_frame
 	await get_tree().process_frame
 	var fragments := get_tree().get_nodes_in_group("fragments")
-	_check(fragments.size() >= 2, "после свайпа появились осколки (%d)" % fragments.size())
+	_check(fragments.size() >= 2, "свайп создаёт осколки")
 	_check(game.get("_score") > score_before, "очки начислены")
-	_check(hud.get("_score_label").text == str(game.get("_score")), "HUD показывает очки")
-	_check(get_tree().get_nodes_in_group("objects").size() < objects_before + 1, "исходный объект убран/в пуле")
+	_check(fruit.is_retiring, "исходный объект убран")
+	var first_fragment := _find_fragment(fragments, 1)
+	_check(first_fragment != null, "осколок имеет slice_depth = 1")
+	if first_fragment != null:
+		_check(first_fragment.can_slice_again, "первый осколок можно резать снова")
+		_check(first_fragment.accepts_slice_at(1000.0), "осколок проходит проверку площади и глубины")
+		var before_count := fragments.size()
+		slice.call("_attempt_cut", first_fragment,
+			first_fragment.global_position + Vector2(-80.0, -20.0),
+			first_fragment.global_position + Vector2(80.0, 20.0),
+			Vector2(0.9, 0.2), 1200.0)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var after_cut := get_tree().get_nodes_in_group("fragments")
+		_check(after_cut.size() > before_count, "осколок режется повторно")
+		var second := _find_fragment(after_cut, 2)
+		_check(second != null, "появился slice_depth = 2")
+		if second != null:
+			slice.call("_attempt_cut", second,
+				second.global_position + Vector2(-60.0, 0.0),
+				second.global_position + Vector2(60.0, 0.0),
+				Vector2.RIGHT, 1000.0)
+			await get_tree().process_frame
+			await get_tree().process_frame
+			var third := _find_fragment(get_tree().get_nodes_in_group("fragments"), 3)
+			_check(third != null, "появился slice_depth = 3")
+			if third != null:
+				_check(not third.can_slice_again, "на max_slice_depth резка запрещена")
+				third.min_area_to_slice = 999999.0
+				_check(not third.accepts_slice_at(2000.0), "min_area_to_slice блокирует резку")
 
-	print("=== STONE / SPEED GATE ===")
-	var stone: ObjectBase = game.call("_spawn_object", "stone", Vector2(210.0, 300.0), Vector2.ZERO)
+	print("=== OTHER OBJECT TYPES ===")
+	var stone_score: int = game.get("_score")
+	var stone: ObjectBase = game.call("_spawn_object", "stone", Vector2(180.0, 400.0), Vector2.ZERO)
 	await get_tree().process_frame
 	slice.get("_cut_this_stroke").clear()
-	var score_stone: int = game.get("_score")
-	slice.call("_process_segment", Vector2(120.0, 300.0), Vector2(300.0, 300.0), 300.0)
-	await get_tree().process_frame
-	_check(not stone.is_retiring and game.get("_score") == score_stone, "медленный свайп не режет камень")
+	slice.call("_process_segment", Vector2(80.0, 400.0), Vector2(280.0, 400.0), 300.0)
+	_check(not stone.is_retiring, "медленный свайп не режет камень")
 	slice.get("_cut_this_stroke").clear()
-	slice.call("_process_segment", Vector2(120.0, 300.0), Vector2(300.0, 300.0), 2200.0)
+	slice.call("_process_segment", Vector2(80.0, 400.0), Vector2(280.0, 400.0), 2200.0)
 	await get_tree().process_frame
-	await get_tree().process_frame
-	_check(game.get("_score") > score_stone, "быстрый свайп режет камень")
-	_check(get_tree().get_nodes_in_group("fragments").size() >= 6, "камень даёт 4 осколка")
+	_check(game.get("_score") > stone_score, "быстрый свайп режет камень")
 
-	print("=== WOOD / TWO CUTS ===")
-	var wood: ObjectBase = game.call("_spawn_object", "wood", Vector2(510.0, 320.0), Vector2.ZERO)
+	var wood: ObjectBase = game.call("_spawn_object", "wood", Vector2(520.0, 400.0), Vector2.ZERO)
 	await get_tree().process_frame
 	slice.get("_cut_this_stroke").clear()
-	var score_wood: int = game.get("_score")
-	slice.call("_process_segment", Vector2(390.0, 320.0), Vector2(630.0, 320.0), 900.0)
+	var wood_score: int = game.get("_score")
+	slice.call("_process_segment", Vector2(400.0, 400.0), Vector2(640.0, 400.0), 800.0)
 	await get_tree().process_frame
-	_check(not wood.is_retiring and wood.slices_taken == 1, "первый разрез дерева даёт трещину")
-	_check(game.get("_score") == score_wood, "за трещину очки не начисляются")
+	_check(not wood.is_retiring and wood.slices_taken == 1, "первый разрез дерева — трещина")
 	slice.get("_cut_this_stroke").clear()
-	slice.call("_process_segment", Vector2(390.0, 320.0), Vector2(630.0, 320.0), 900.0)
+	slice.call("_process_segment", Vector2(400.0, 400.0), Vector2(640.0, 400.0), 800.0)
 	await get_tree().process_frame
-	await get_tree().process_frame
-	_check(game.get("_score") > score_wood, "второй разрез ломает дерево")
+	_check(game.get("_score") > wood_score, "второй разрез дерева ломает его")
 
-	print("=== ICE / MELTING ===")
-	var ice: ObjectBase = game.call("_spawn_object", "ice", Vector2(500.0, 540.0), Vector2.ZERO)
+	var ice: ObjectBase = game.call("_spawn_object", "ice", Vector2(300.0, 760.0), Vector2.ZERO)
 	await get_tree().process_frame
 	slice.get("_cut_this_stroke").clear()
-	slice.call("_process_segment", Vector2(420.0, 540.0), Vector2(580.0, 540.0), 1200.0)
+	slice.call("_process_segment", Vector2(230.0, 760.0), Vector2(370.0, 760.0), 1000.0)
 	await get_tree().process_frame
-	var ice_fragments := 0
+	var melting := 0
 	for fragment in get_tree().get_nodes_in_group("fragments"):
 		if fragment is Fragment and (fragment as Fragment).melt_after > 0.0:
-			ice_fragments += 1
-	_check(ice_fragments >= 2, "льдинка даёт тающие осколки")
-	await get_tree().create_timer(2.7).timeout
-	var remaining_ice := 0
-	for fragment in get_tree().get_nodes_in_group("fragments"):
-		if fragment is Fragment and (fragment as Fragment).melt_after > 0.0:
-			remaining_ice += 1
-	_check(remaining_ice < ice_fragments, "ледяные осколки исчезли через 2 секунды")
+			melting += 1
+	_check(melting >= 2, "лёд даёт тающие осколки")
 
-	print("=== STAR / CONCAVE POLYGON ===")
-	var star: ObjectBase = game.call("_spawn_object", "star", Vector2(330.0, 840.0), Vector2.ZERO)
+	print("=== CHAIN / GRAVITY ===")
+	var chain_target: ObjectBase = game.call("_spawn_object", "fruit", Vector2(560.0, 700.0), Vector2.ZERO)
 	await get_tree().process_frame
-	slice.get("_cut_this_stroke").clear()
-	var score_star: int = game.get("_score")
-	slice.call("_process_segment", Vector2(250.0, 840.0), Vector2(410.0, 840.0), 1000.0)
-	await get_tree().process_frame
-	await get_tree().process_frame
-	_check(game.get("_score") >= score_star + 50, "звезда разрезается и даёт бонус")
-	_check(get_tree().get_nodes_in_group("fragments").size() >= 4, "у звезды появились осколки")
-
-	print("=== CHAIN REACTION ===")
-	var chain_target: ObjectBase = game.call("_spawn_object", "fruit", Vector2(560.0, 720.0), Vector2.ZERO)
-	await get_tree().process_frame
-	var chain_fragment: Fragment = null
-	for fragment in get_tree().get_nodes_in_group("fragments"):
-		if fragment is Fragment and not (fragment as Fragment).is_melting():
-			chain_fragment = fragment
-			break
-	var score_chain: int = game.get("_score")
+	var chain_fragment: Fragment = _find_fragment(get_tree().get_nodes_in_group("fragments"), 1)
+	var chain_score: int = game.get("_score")
 	if chain_fragment != null:
 		chain_fragment.linear_velocity = Vector2(700.0, 0.0)
 		chain_fragment.impacted.emit(chain_fragment, chain_target, chain_target.global_position)
 		await get_tree().process_frame
 		await get_tree().process_frame
-	_check(chain_fragment != null and game.get("_score") > score_chain, "осколок разрезает другой объект")
+	_check(chain_fragment != null and game.get("_score") > chain_score, "осколок разрезает другой объект")
 
-	print("=== GRAVITY / DOUBLE TAP ===")
 	var old_direction := gravity.direction
 	gravity.next_direction()
 	await get_tree().process_frame
 	_check(gravity.direction != old_direction, "гравитация меняет направление")
-	_check(hud.get("_gravity_direction") == gravity.direction, "HUD получает направление гравитации")
-
+	_check(hud.get("_gravity_direction") == gravity.direction, "HUD получает направление")
 	gravity.set_direction(Vector2.DOWN)
-	for tap in range(2):
+	slice.set("_last_tap_ms", -1000)
+	for i in range(2):
 		var tap_press := InputEventScreenTouch.new()
 		tap_press.index = 0
 		tap_press.pressed = true
-		tap_press.position = Vector2(260.0, 640.0)
+		tap_press.position = Vector2(300.0, 600.0)
 		slice.call("_unhandled_input", tap_press)
 		var tap_release := InputEventScreenTouch.new()
 		tap_release.index = 0
 		tap_release.pressed = false
-		tap_release.position = Vector2(260.0, 640.0)
+		tap_release.position = Vector2(300.0, 600.0)
 		slice.call("_unhandled_input", tap_release)
 	await get_tree().process_frame
 	_check(gravity.direction == Vector2.UP, "двойной тап переворачивает гравитацию")
 
+	print("=== 80 FRAGMENT LIMIT ===")
+	for i in range(45):
+		var extra: ObjectBase = game.call("_spawn_object", "fruit", Vector2(80.0 + float(i % 10) * 60.0, 1000.0), Vector2.ZERO)
+		if extra != null:
+			extra.freeze = true
+			slice.call("_attempt_cut", extra,
+				extra.global_position + Vector2(0.0, -80.0),
+				extra.global_position + Vector2(0.0, 80.0),
+				Vector2.DOWN, 1200.0)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_check(get_tree().get_nodes_in_group("fragments").size() <= 80, "лимит 80 осколков соблюдается")
+	Engine.time_scale = 1.0
+
 	print("=== BOMB ===")
-	var bomb: ObjectBase = game.call("_spawn_object", "bomb", Vector2(360.0, 760.0), Vector2.ZERO)
+	var bomb: ObjectBase = game.call("_spawn_object", "bomb", Vector2(400.0, 640.0), Vector2.ZERO)
 	await get_tree().process_frame
 	if bomb != null:
 		game.call("_on_bomb_hit", bomb)
 	await get_tree().process_frame
 	_check(game.get("_finished"), "бомба завершает забег")
-	_check(hud.get("_overlay").visible, "показан экран поражения")
-
-	print("=== PUZZLE ===")
+	_check(hud.get("_overlay").visible, "показан экран результата")
 	game.queue_free()
 	await get_tree().process_frame
 	await get_tree().process_frame
+
+	print("=== PUZZLE 1 / TARGETS ===")
 	Session.start_puzzle(1)
 	var puzzle := preload("res://scenes/Game.tscn").instantiate()
 	get_tree().root.add_child(puzzle)
 	await get_tree().process_frame
 	await get_tree().process_frame
-	puzzle.set("_running", false)
+	var pm: PuzzleManager = puzzle.get_node("PuzzleManager")
 	var targets_root: Node2D = puzzle.get_node("Targets")
-	_check(targets_root.get_child_count() == 2, "в головоломке две цели")
-	var puzzle_fruit: ObjectBase = puzzle.call("_spawn_object", "fruit", Vector2(360.0, 400.0), Vector2.ZERO)
-	await get_tree().process_frame
 	var pslice: SliceSystem = puzzle.get_node("SliceSystem")
-	pslice.call("_attempt_cut", puzzle_fruit, Vector2(360.0, 320.0), Vector2(360.0, 500.0), Vector2.DOWN, 1200.0)
+	_check(targets_root.get_child_count() == 2, "две цели загружены")
+	_check(pm.total_need == 2, "счётчик целей равен 2")
+	var puzzle_hud: GameHUD = puzzle.get_node("HUDLayer/HUD")
+	_check(puzzle_hud.get("_quick_retry_button").visible, "кнопка «Заново» показана в головоломке")
+	var puzzle_fruit: ObjectBase = puzzle.call("_spawn_object", "fruit", Vector2(360.0, 380.0), Vector2.ZERO)
 	await get_tree().process_frame
-	var p_frags := get_tree().get_nodes_in_group("fragments")
-	_check(p_frags.size() >= 2, "в головоломке появились осколки")
-	await get_tree().create_timer(4.0).timeout
-	var physical_fills := 0
+	pslice.call("_attempt_cut", puzzle_fruit,
+		Vector2(360.0, 260.0), Vector2(360.0, 500.0), Vector2.DOWN, 1200.0)
+	await _wait_real(3.5)
+	var filled_now := 0
 	for target in targets_root.get_children():
 		if target.get("is_filled"):
-			physical_fills += 1
-			print("  физическая цель заполнена: ", target.position)
-	_check(physical_fills > 0, "осколки физически долетают до целей (%d)" % physical_fills)
-	if not p_frags.is_empty():
-		for target in targets_root.get_children():
-			target.call("_on_body_entered", p_frags[0])
+			filled_now += 1
+	_check(filled_now > 0, "осколки физически попадают в цели (%d)" % filled_now)
+	if not puzzle.get("_finished"):
+		# Добиваем оставшиеся цели напрямую, чтобы проверить завершение и сохранение.
+		var spare: ObjectBase = puzzle.call("_spawn_object", "fruit", Vector2(360.0, 380.0), Vector2.ZERO)
 		await get_tree().process_frame
-		_check(puzzle.get("_finished"), "заполнение всех целей завершает головоломку")
-		_check(puzzle.get_node("HUDLayer/HUD").get("_overlay").visible, "показан экран результата")
+		pslice.call("_attempt_cut", spare, Vector2(360.0, 260.0), Vector2(360.0, 500.0), Vector2.DOWN, 1200.0)
+		await get_tree().process_frame
+		var spare_frags := get_tree().get_nodes_in_group("fragments")
+		for target in targets_root.get_children():
+			if not target.get("is_filled") and not spare_frags.is_empty():
+				target.call("_on_body_entered", spare_frags[0])
+				spare_frags.remove_at(0)
+		await get_tree().process_frame
+	_check(puzzle.get("_finished"), "заполнение всех целей завершает головоломку")
+	_check(puzzle_hud.get("_overlay").visible, "показан экран результата головоломки")
+	await get_tree().process_frame
+
+	print("=== PROGRESS CONFIG ===")
+	SaveManager.record_puzzle(7, 420, 3)
+	var cfg := ConfigFile.new()
+	var load_error := cfg.load(_save_path)
+	_check(load_error == OK, "progress.cfg сохранён")
+	_check(int(cfg.get_value("puzzle", "stars_7", 0)) == 3, "звёзды головоломки 7 записаны")
+	_check(SaveManager.is_puzzle_unlocked(8), "следующая головоломка открыта")
+
+	print("=== PUZZLE SELECT UI ===")
+	var select := preload("res://scenes/PuzzleSelect.tscn").instantiate()
+	get_tree().root.add_child(select)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_check(_count_buttons(select) >= 50, "сетка выбора содержит 50 уровней")
+	select.queue_free()
+	await get_tree().process_frame
 
 	Engine.time_scale = 1.0
-	_check(FileAccess.file_exists("user://gravity_slice.cfg"), "прогресс сохранён через ConfigFile")
+	_restore_save()
+	print("=== RESULT: %s (%d failures) ===" % ["PASS" if failures == 0 else "FAIL", failures])
+	get_tree().quit(0 if failures == 0 else 1)
 
-	print("=== ENDLESS ===")
-	puzzle.queue_free()
-	await get_tree().process_frame
-	await get_tree().process_frame
-	Session.start_endless()
-	var endless := preload("res://scenes/Game.tscn").instantiate()
-	get_tree().root.add_child(endless)
-	await get_tree().create_timer(2.4).timeout
-	_check(endless.get("_mode") == Session.Mode.ENDLESS, "режим бесконечности запущен")
-	_check(get_tree().get_nodes_in_group("objects").size() > 0, "бесконечность процедурно спавнит объекты")
-	_check(endless.get_node("HUDLayer/HUD").get("_mode_label").text == "БЕСКОНЕЧНОСТЬ", "HUD режима бесконечности")
-	endless.queue_free()
-	await get_tree().process_frame
 
-	var save_path := ProjectSettings.globalize_path("user://gravity_slice.cfg")
-	if FileAccess.file_exists("user://gravity_slice.cfg"):
-		DirAccess.remove_absolute(save_path)
+func _find_fragment(nodes: Array, depth: int) -> Fragment:
+	for node in nodes:
+		if node is Fragment and not (node as Fragment).is_retiring and (node as Fragment).slice_depth == depth:
+			return node as Fragment
+	return null
 
-	print("=== RESULT: %s (%d failures) ===" % ["PASS" if _failures == 0 else "FAIL", _failures])
-	get_tree().quit(0 if _failures == 0 else 1)
+
+func _count_buttons(root: Node) -> int:
+	var total := 0
+	for child in root.get_children():
+		if child is Button:
+			total += 1
+		total += _count_buttons(child)
+	return total

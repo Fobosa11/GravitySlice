@@ -19,6 +19,8 @@ const DIRECTIONS: Array[Vector2] = [
 
 var direction: Vector2 = Vector2.DOWN
 var time_left: float = 5.5
+## cycle — по кругу, random — случайно, manual — только двойной тап.
+var rotation_mode: String = "cycle"
 var _direction_index: int = 0
 var _active: bool = true
 var _space: RID
@@ -31,10 +33,20 @@ func _ready() -> void:
 	time_left = interval
 
 
-func configure(new_interval: float, auto: bool, start_direction: Vector2 = Vector2.DOWN, can_flip: bool = true) -> void:
+func configure(
+	new_interval: float,
+	auto: bool,
+	start_direction: Vector2 = Vector2.DOWN,
+	can_flip: bool = true,
+	mode: String = "cycle",
+	gravity_strength: float = -1.0
+) -> void:
 	interval = maxf(1.0, new_interval)
 	auto_rotate = auto
 	allow_flip = can_flip
+	rotation_mode = mode
+	if gravity_strength > 0.0:
+		strength = gravity_strength
 	direction = start_direction.normalized()
 	_direction_index = _closest_index(direction)
 	time_left = interval
@@ -57,12 +69,26 @@ func _process(delta: float) -> void:
 	time_left = maxf(0.0, time_left - delta)
 	gravity_will_change.emit(time_left)
 	if time_left <= 0.0:
-		next_direction()
+		if rotation_mode == "random":
+			random_direction()
+		else:
+			next_direction()
 
 
 func next_direction() -> void:
 	_direction_index = (_direction_index + 1) % DIRECTIONS.size()
 	set_direction(DIRECTIONS[_direction_index], true)
+
+
+## Случайное направление, не совпадающее с текущим.
+func random_direction() -> void:
+	var candidates: Array[Vector2] = []
+	for candidate in DIRECTIONS:
+		if candidate != direction:
+			candidates.append(candidate)
+	var picked: Vector2 = candidates[randi() % candidates.size()]
+	_direction_index = _closest_index(picked)
+	set_direction(picked, true)
 
 
 ## Двойной тап: перевернуть вектор на противоположный.

@@ -9,9 +9,10 @@ signal cut_blocked(point: Vector2)
 signal impact_feedback(strength: float)
 
 const FRAGMENT_SCENE := preload("res://scenes/Fragment.tscn")
-const MAX_FRAGMENTS := 50
+const MAX_FRAGMENTS := 80
 const MAX_TRAIL_POINTS := 72
 const MIN_POINT_DISTANCE := 3.5
+const CHAIN_SPEED_THRESHOLD := 500.0
 
 @export var trail_color: Color = Color("8cf7ff")
 @export var min_swipe_speed_for_stone: float = 0.0
@@ -238,6 +239,14 @@ func _process_segment(a: Vector2, b: Vector2, speed: float) -> void:
 		if swipe_direction.length_squared() < 0.01:
 			swipe_direction = Vector2.RIGHT
 
+		# Прилипший к липкой стене осколок не режется, а отрывается свайпом.
+		if object.stuck:
+			_cut_this_stroke[object] = true
+			object.release_stuck(swipe_direction, speed)
+			_spawn_sparks(object.global_position, Color("d7ff74"), 12)
+			impact_feedback.emit(0.4)
+			continue
+
 		if object.kind == ObjectBase.Kind.BOMB:
 			_cut_this_stroke[object] = true
 			bomb_hit.emit(object)
@@ -278,8 +287,8 @@ func _attempt_cut(
 	if not is_instance_valid(object) or object.is_retiring:
 		return
 
-	# Дерево требует двух разрезов: сначала трещина, затем распад.
-	if object.slices_taken + 1 < object.slices_required:
+	# Дерево требует нескольких разрезов: сначала трещины, затем распад.
+	if not object.is_fragment and object.slices_taken + 1 < object.slices_required:
 		object.add_crack(a, b, swipe_direction, speed)
 		_spawn_sparks(_cut_center(object, a, b), object.get_accent_color(), 12)
 		object_partially_sliced.emit(object, _cut_center(object, a, b))
@@ -289,27 +298,34 @@ func _attempt_cut(
 	var global_polygon := object.get_global_polygon()
 	var halves := PolygonCutter.split_polygon(global_polygon, a, b)
 	if halves.size() < 2:
-		# Линия коснулась угла/края и не дала два валидных куска.
 		_spawn_sparks(object.global_position, object.get_accent_color(), 5)
 		return
 
+	var child_depth := object.slice_depth + 1 if object.is_fragment else 1
+	var can_again := child_depth < object.max_slice_depth
+	var is_dust := not can_again
+	var desired_count := 2
+	if not object.is_fragment:
+		desired_count = clampi(object.target_fragments, 2, 10)
+
 	var pieces := halves
-	if object.kind == ObjectBase.Kind.STONE:
-		pieces = _fracture_stone(halves, object.body_radius)
+	if desired_count > 2:
+		pieces = _fracture_to_count(halves, desired_count, object.body_radius)
 
 	var accent := object.get_accent_color()
 	var body_color := object.get_body_color()
 	var inherited_velocity := object.linear_velocity
 	var inherited_spin := object.angular_velocity
 	var source_mass := object.mass
-	var melt_time := 2.0 if object.kind == ObjectBase.Kind.ICE else -1.0
+	var melt_time := object.melt_after if object.is_fragment else object.get_children_melt_time()
 	var total_area := maxf(1.0, PolygonCutter.polygon_area(global_polygon))
+	var real_count := 0
 
 	for piece in pieces:
 		var area := PolygonCutter.polygon_area(piece)
 		if area < PolygonCutter.MIN_AREA:
 			continue
-		var mass_fraction := clampf(area / total_area, 0.12, 0.88)
+		var mass_fraction := clampf(area / total_area, 0.08, 0.92)
 		_spawn_fragment(
 			piece,
 			a,
@@ -321,8 +337,15 @@ func _attempt_cut(
 			source_mass * mass_fraction,
 			accent,
 			body_color,
-			melt_time
+			melt_time,
+			child_depth,
+			object.max_slice_depth,
+			can_again,
+			object.min_area_to_slice,
+			object.kind,
+			is_dust
 		)
+		real_count += 1
 
 	if object.kind == ObjectBase.Kind.STAR:
 		_spawn_confetti(object.global_position)
@@ -331,23 +354,47 @@ func _attempt_cut(
 	else:
 		_spawn_juice(object.global_position, accent, 18)
 
-	object_sliced.emit(object, pieces.size(), speed)
+	# Вспышка варианта "*_cut" из objects_sheet, если нарезка выполнена.
+	if not object.is_fragment:
+		var cut_sprite := object.get_cut_sprite_name()
+		if cut_sprite != "" and _effects and _effects.has_method("sprite_burst"):
+			_effects.call("sprite_burst", "objects", cut_sprite, object.global_position, object.body_radius * 2.6, 0.16)
+
+	object_sliced.emit(object, real_count, speed)
 	impact_feedback.emit(1.0)
-	_hitstop(0.1)
+	_hitstop(0.05)
 	object.retire()
 
 
-func _fracture_stone(halves: Array, radius: float) -> Array:
-	var result: Array = []
-	for piece in halves:
+## Разбить половины на нужное количество кусков (стекло, камень и т.п.).
+## Каждый дополнительный разрез увеличивает количество ровно на один.
+func _fracture_to_count(halves: Array, desired: int, radius: float) -> Array:
+	var result: Array = halves.duplicate()
+	var safety := 0
+	while result.size() < desired and safety < desired * 3:
+		safety += 1
+		var largest_index := 0
+		var largest_area := -1.0
+		for i in range(result.size()):
+			var piece_area := PolygonCutter.polygon_area(result[i])
+			if piece_area > largest_area:
+				largest_area = piece_area
+				largest_index = i
+
+		if largest_area < PolygonCutter.MIN_AREA * 2.0:
+			break
+
+		var piece: PackedVector2Array = result[largest_index]
 		var center := PolygonCutter.centroid_of(piece)
 		var angle := randf_range(0.0, PI)
-		var direction := Vector2.from_angle(angle) * radius * 0.9
-		var sub_pieces := PolygonCutter.split_polygon(piece, center - direction, center + direction)
-		if sub_pieces.size() >= 2:
-			result.append_array(sub_pieces)
+		var direction := Vector2.from_angle(angle) * maxf(radius * 0.9, 20.0)
+		var subs := PolygonCutter.split_polygon(piece, center - direction, center + direction)
+		if subs.size() >= 2:
+			result.remove_at(largest_index)
+			result.append(subs[0])
+			result.append(subs[1])
 		else:
-			result.append(piece)
+			break
 	return result
 
 
@@ -362,7 +409,13 @@ func _spawn_fragment(
 	mass_value: float,
 	accent: Color,
 	body_color: Color,
-	melt_time: float
+	melt_time: float,
+	depth: int,
+	depth_limit: int,
+	can_again: bool,
+	min_area: float,
+	source_kind: ObjectBase.Kind,
+	is_dust: bool
 ) -> void:
 	var centroid := PolygonCutter.centroid_of(piece_global)
 	var local_polygon := PackedVector2Array()
@@ -377,8 +430,20 @@ func _spawn_fragment(
 		edge_local.append(cut_edge[1] - centroid)
 
 	var fragment := FRAGMENT_SCENE.instantiate() as Fragment
-	fragment.setup(local_polygon, body_color.darkened(0.24), accent, edge_local, melt_time)
-	fragment.mass = maxf(0.16, mass_value)
+	fragment.setup_fragment(
+		local_polygon,
+		body_color.darkened(0.22),
+		accent,
+		edge_local,
+		depth,
+		depth_limit,
+		can_again,
+		min_area,
+		melt_time,
+		maxf(0.12, mass_value),
+		source_kind,
+		is_dust
+	)
 	_fragments_root.add_child(fragment)
 	fragment.position = centroid
 	fragment.rotation = 0.0
@@ -393,6 +458,8 @@ func _spawn_fragment(
 	fragment.linear_velocity = inherited_velocity + impulse / fragment.mass
 	fragment.angular_velocity = inherited_spin + side * (2.1 / sqrt(fragment.mass)) + randf_range(-2.0, 2.0)
 	fragment.impacted.connect(_on_fragment_impacted)
+	# Новый осколок нельзя разрезать тем же непрерывным свайпом.
+	_cut_this_stroke[fragment] = true
 	_enforce_fragment_limit()
 
 
@@ -402,9 +469,11 @@ func _enforce_fragment_limit() -> void:
 	if excess <= 0:
 		return
 	for i in range(excess):
-		if is_instance_valid(fragments[i]):
-			fragments[i].remove_from_group("fragments")
-			fragments[i].queue_free()
+		var old := fragments[i]
+		if is_instance_valid(old):
+			old.remove_from_group("fragments")
+			old.remove_from_group("slice_objects")
+			old.queue_free()
 
 
 func _clip_edge(piece_global: PackedVector2Array, cut_a: Vector2, cut_b: Vector2) -> PackedVector2Array:
@@ -414,23 +483,25 @@ func _clip_edge(piece_global: PackedVector2Array, cut_a: Vector2, cut_b: Vector2
 	return PolygonCutter.intersection_edge(hits)
 
 
-func _on_fragment_impacted(fragment: Fragment, other: ObjectBase, contact_point: Vector2) -> void:
+func _on_fragment_impacted(fragment: ObjectBase, other: ObjectBase, contact_point: Vector2) -> void:
 	if not _active or not is_instance_valid(other) or other.is_retiring:
 		return
-	if other.kind == ObjectBase.Kind.BOMB:
+	if other.kind == ObjectBase.Kind.BOMB or other.stuck:
 		return
 	# Физический колбэк нельзя менять тела напрямую — откладываем на конец кадра.
 	call_deferred("_perform_chain_cut", fragment, other, contact_point)
 
 
-func _perform_chain_cut(fragment: Fragment, other: ObjectBase, contact_point: Vector2) -> void:
+func _perform_chain_cut(fragment: ObjectBase, other: ObjectBase, contact_point: Vector2) -> void:
 	if not _active or not is_instance_valid(fragment) or not is_instance_valid(other):
 		return
 	if other.is_retiring or other.is_queued_for_deletion():
 		return
 	var velocity := fragment.linear_velocity
 	var speed := velocity.length()
-	if speed < 430.0:
+	if speed < CHAIN_SPEED_THRESHOLD:
+		return
+	if not other.accepts_slice_at(speed):
 		return
 	var direction := velocity.normalized()
 	var cut_direction := Vector2(-direction.y, direction.x)

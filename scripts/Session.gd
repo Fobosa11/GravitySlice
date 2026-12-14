@@ -8,6 +8,8 @@ enum Mode {
 	PUZZLE, ## Головоломка: осколки должны попасть в цели.
 }
 
+const PUZZLE_COUNT := 50
+
 var mode: Mode = Mode.CAMPAIGN
 var level: int = 1
 var puzzle: int = 1
@@ -24,4 +26,4 @@ func start_endless() -> void:
 
 func start_puzzle(puzzle_number: int = 1) -> void:
 	mode = Mode.PUZZLE
-	puzzle = clampi(puzzle_number, 1, 3)
+	puzzle = clampi(puzzle_number, 1, PUZZLE_COUNT)

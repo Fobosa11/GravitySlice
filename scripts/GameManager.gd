@@ -1,11 +1,12 @@
 class_name GameManager
 extends Node2D
-## Игровой менеджер: режимы, спавн, очки, жизни, победа/поражение и сохранения.
+## Игровой менеджер: кампания, бесконечность и головоломки.
+## Логика конкретной головоломки вынесена в PuzzleManager.
 
-const TARGET_SCENE := preload("res://scenes/PuzzleTarget.tscn")
 const WORLD_BOUNDS := Rect2(0.0, 0.0, 720.0, 1280.0)
 const MAX_ACTIVE_OBJECTS := 12
-const MAX_PUZZLE_OBJECTS := 2
+const MAIN_SCENE := "res://scenes/Main.tscn"
+const PUZZLE_SELECT_SCENE := "res://scenes/PuzzleSelect.tscn"
 
 var TYPE_SCENES := {
 	"fruit": preload("res://scenes/Objects/Fruit.tscn"),
@@ -14,6 +15,7 @@ var TYPE_SCENES := {
 	"ice": preload("res://scenes/Objects/Ice.tscn"),
 	"wood": preload("res://scenes/Objects/Wood.tscn"),
 	"star": preload("res://scenes/Objects/Star.tscn"),
+	"glass": preload("res://scenes/Objects/Glass.tscn"),
 }
 
 var LEVELS := [
@@ -46,55 +48,19 @@ var LEVELS := [
 	},
 ]
 
-var PUZZLES := [
-	{
-		"name": "РАЗДВОЕНИЕ",
-		"duration": 28.0,
-		"fruits": 3,
-		"spawn_x": 360.0,
-		"target_radius": 64.0,
-		"field_radius": 200.0,
-		"targets": [Vector2(190.0, 1005.0), Vector2(530.0, 1005.0)],
-	},
-	{
-		"name": "ТРИГРАНЬ",
-		"duration": 32.0,
-		"fruits": 4,
-		"spawn_x": 360.0,
-		"target_radius": 56.0,
-		"field_radius": 165.0,
-		"targets": [Vector2(130.0, 930.0), Vector2(360.0, 1060.0), Vector2(590.0, 930.0)],
-	},
-	{
-		"name": "СВЕТОВОЙ САД",
-		"duration": 36.0,
-		"fruits": 5,
-		"spawn_x": 360.0,
-		"target_radius": 51.0,
-		"field_radius": 145.0,
-		"targets": [
-			Vector2(108.0, 930.0),
-			Vector2(278.0, 1080.0),
-			Vector2(442.0, 1080.0),
-			Vector2(612.0, 930.0),
-		],
-	},
-]
-
 @onready var _background: GameBackground = $Background
 @onready var _objects: Node2D = $Objects
 @onready var _fragments: Node2D = $Fragments
-@onready var _targets_root: Node2D = $Targets
 @onready var _effects: GameEffects = $Effects
 @onready var _gravity: GravityManager = $Gravity
 @onready var _slice: SliceSystem = $SliceSystem
 @onready var _camera: Camera2D = $Camera2D
 @onready var _hud: GameHUD = $HUDLayer/HUD
+@onready var _puzzle_manager: PuzzleManager = $PuzzleManager
 
 var _mode: int = Session.Mode.CAMPAIGN
 var _current_level: int = 1
 var _puzzle_index: int = 1
-var _puzzle_cfg: Dictionary = {}
 var _weights: Dictionary = {}
 var _score: int = 0
 var _best_at_start: int = 0
@@ -110,9 +76,6 @@ var _finished: bool = false
 var _new_record_shown: bool = false
 var _shake: float = 0.0
 var _last_timer_text: String = ""
-var _puzzle_fruits_left: int = 0
-var _targets_total: int = 0
-var _targets_filled: int = 0
 var _rng := RandomNumberGenerator.new()
 
 
@@ -124,6 +87,7 @@ func _ready() -> void:
 	_hud.set_score(0)
 	_hud.set_standard_hint()
 	_hud.set_gravity(_gravity.direction)
+	_hud.set_retry_visible(false)
 	_background.set_gravity(_gravity.direction)
 	_effects.gravity_vector = _gravity.direction * _gravity.strength * 0.8
 
@@ -150,6 +114,11 @@ func _connect_signals() -> void:
 	_hud.retry_pressed.connect(_on_retry_pressed)
 	_hud.menu_pressed.connect(_on_menu_pressed)
 	_hud.next_pressed.connect(_on_next_pressed)
+
+	_puzzle_manager.target_progress_changed.connect(_on_puzzle_targets_changed)
+	_puzzle_manager.target_hit.connect(_on_puzzle_target_hit)
+	_puzzle_manager.fragment_lost.connect(_on_puzzle_fragment_lost)
+	_puzzle_manager.completed.connect(_on_puzzle_completed)
 
 
 func _process(delta: float) -> void:
@@ -202,23 +171,9 @@ func _process_endless(delta: float) -> void:
 	_update_hud_timer()
 
 
-func _process_puzzle(delta: float) -> void:
-	_time_left = maxf(0.0, _time_left - delta)
+func _process_puzzle(_delta: float) -> void:
+	_puzzle_manager.tick(_delta)
 	_update_hud_timer()
-	_spawn_timer -= delta
-	if _spawn_timer <= 0.0:
-		if _puzzle_fruits_left > 0 and _objects.get_child_count() < MAX_PUZZLE_OBJECTS:
-			_spawn_puzzle_fruit()
-			_spawn_timer = 3.4
-		elif _puzzle_fruits_left > 0:
-			_spawn_timer = 0.3
-
-	if _puzzle_fruits_left <= 0 and _objects.get_child_count() == 0 and _fragments.get_child_count() == 0:
-		_finish(false, "ПОПЫТКИ ЗАКОНЧИЛИСЬ")
-		return
-
-	if _time_left <= 0.0:
-		_finish(false, "ВРЕМЯ ВЫШЛО")
 
 
 func _setup_campaign() -> void:
@@ -258,36 +213,35 @@ func _setup_endless() -> void:
 
 
 func _setup_puzzle() -> void:
-	_puzzle_index = clampi(Session.puzzle, 1, PUZZLES.size())
-	_puzzle_cfg = PUZZLES[_puzzle_index - 1]
-	_time_left = float(_puzzle_cfg["duration"])
-	_targets_total = (_puzzle_cfg["targets"] as Array).size()
-	_targets_filled = 0
-	_puzzle_fruits_left = int(_puzzle_cfg["fruits"])
-	_spawn_timer = 0.65
+	_puzzle_index = clampi(Session.puzzle, 1, PuzzleData.PUZZLE_COUNT)
 	_lives = -1
-
-	_hud.set_mode_title("ГОЛОВОЛОМКА  ·  %s" % String(_puzzle_cfg["name"]))
-	_hud.set_objective("ЦЕЛИ: 0 / %d" % _targets_total)
 	_hud.set_lives(-1)
 	_hud.set_score(0)
-	_hud.set_puzzle_hint()
-	_gravity.configure(999.0, false, Vector2.DOWN, false)
-	_gravity.set_active(false)
-	_hud.set_gravity_countdown(1.0, false)
+	_hud.set_retry_visible(true)
+	_puzzle_manager.setup(self, _puzzle_index)
+	_update_hud_timer(true)
 
-	var targets: Array = _puzzle_cfg["targets"]
-	for i in range(targets.size()):
-		var target := TARGET_SCENE.instantiate() as PuzzleTarget
-		target.setup(
-			i + 1,
-			targets[i],
-			float(_puzzle_cfg["target_radius"]),
-			float(_puzzle_cfg["field_radius"])
-		)
-		_targets_root.add_child(target)
-		target.target_filled.connect(_on_target_filled)
-	_hud.announce("ГОЛОВОЛОМКА", "ОСКОЛКИ ДОЛЖНЫ УПАСТЬ В ЦЕЛИ")
+
+## Создать исходный объект головоломки по описанию из PuzzleData.
+func spawn_puzzle_object(type_name: String, world_position: Vector2, data: Dictionary) -> ObjectBase:
+	var scene: PackedScene = TYPE_SCENES.get(type_name, TYPE_SCENES["fruit"])
+	var node := ObjectPool.acquire(scene, scene.resource_path)
+	if not node is ObjectBase:
+		if node != null:
+			node.queue_free()
+		return null
+
+	var object := node as ObjectBase
+	_objects.add_child(object)
+	object.activate_at(world_position, Vector2.ZERO, 0.0)
+	object.configure_initial(data)
+	object.rotation = deg_to_rad(float(data.get("angle", 0.0)))
+	var velocity: Vector2 = data.get("velocity", Vector2.ZERO)
+	if velocity is Vector2:
+		object.linear_velocity = velocity
+	object.freeze = bool(data.get("frozen", true))
+	object.sleeping = false
+	return object
 
 
 func _create_walls() -> void:
@@ -341,12 +295,6 @@ func _spawn_object(type_name: String, position_override = null, velocity_overrid
 		velocity = Vector2(_rng.randf_range(-38.0, 38.0), _rng.randf_range(42.0, 92.0))
 	object.activate_at(spawn_position, velocity, _rng.randf_range(-1.6, 1.6))
 	return object
-
-
-func _spawn_puzzle_fruit() -> void:
-	var x := float(_puzzle_cfg.get("spawn_x", 360.0)) + _rng.randf_range(-24.0, 24.0)
-	_spawn_object("fruit", Vector2(x, 245.0), Vector2(0.0, 28.0))
-	_puzzle_fruits_left -= 1
 
 
 func _pick_spawn_position() -> Vector2:
@@ -407,6 +355,7 @@ func _handle_escape(object: ObjectBase) -> void:
 		return
 	if _mode == Session.Mode.PUZZLE:
 		object.retire()
+		_puzzle_manager.notify_escape(object)
 		return
 	if object.kind == ObjectBase.Kind.BOMB:
 		object.retire()
@@ -425,6 +374,14 @@ func _handle_escape(object: ObjectBase) -> void:
 func _on_object_sliced(object: ObjectBase, fragment_count: int, _swipe_speed: float) -> void:
 	if _finished or not is_instance_valid(object):
 		return
+	if _mode == Session.Mode.PUZZLE:
+		_puzzle_manager.note_slice()
+
+	if object.is_fragment:
+		# Осколки не дают очков, но их разрез важен для головоломок.
+		_hud.show_toast("ОСКОЛОК РАЗДЕЛЁН")
+		return
+
 	_score += object.score
 	_hud.set_score(_score)
 	_hud.pulse_score()
@@ -437,7 +394,7 @@ func _on_object_sliced(object: ObjectBase, fragment_count: int, _swipe_speed: fl
 	elif object.kind == ObjectBase.Kind.ICE:
 		_hud.show_toast("ЛЬДИНКА РАСТАЕТ")
 	elif fragment_count >= 4:
-		_hud.show_toast("КАМЕНЬ РАСКОЛОТ")
+		_hud.show_toast("ОБЪЕКТ РАСКОЛОТ")
 
 	if _mode == Session.Mode.ENDLESS and not _new_record_shown and _score > _best_at_start:
 		_new_record_shown = true
@@ -450,12 +407,12 @@ func _on_object_sliced(object: ObjectBase, fragment_count: int, _swipe_speed: fl
 
 func _on_object_partially_sliced(_object: ObjectBase, _point: Vector2) -> void:
 	if not _finished:
-		_hud.show_toast("ДЕРЕВО: НУЖЕН ВТОРОЙ РАЗРЕЗ")
+		_hud.show_toast("НУЖЕН ЕЩЁ ОДИН РАЗРЕЗ")
 		_apply_shake(3.0)
 
 
 func _on_cut_blocked(point: Vector2) -> void:
-	_hud.show_toast("КАМЕНЬ: НУЖЕН БЫСТРЫЙ СВАЙП")
+	_hud.show_toast("СЛИШКОМ МАЛЕНЬКИЙ ОСКОЛОК ИЛИ СЛАБЫЙ СВАЙП")
 	_effects.sparks(point, Color("9bb0d0"), 10)
 	_apply_shake(2.0)
 
@@ -464,12 +421,16 @@ func _on_bomb_hit(bomb: ObjectBase) -> void:
 	if _finished or not is_instance_valid(bomb):
 		return
 	var bomb_position := bomb.global_position
+	_effects.sprite_burst("objects", "bomb_explode", bomb_position, 220.0, 0.38)
 	_effects.explosion(bomb_position)
 	_hud.flash(Color("ff3355"), 0.7)
 	_apply_explosion_impulse(bomb_position)
 	bomb.retire()
 	_apply_shake(28.0)
-	_finish(false, "БОМБА ВЗОРВАЛАСЬ")
+	if _mode == Session.Mode.PUZZLE:
+		_puzzle_manager.notify_bomb()
+	else:
+		_finish(false, "БОМБА ВЗОРВАЛАСЬ")
 
 
 func _apply_explosion_impulse(origin: Vector2) -> void:
@@ -489,22 +450,33 @@ func _apply_explosion_impulse(origin: Vector2) -> void:
 			fragment.apply_central_impulse(delta.normalized() * (3600.0 / distance) * fragment.mass)
 
 
-func _on_target_filled(target: PuzzleTarget) -> void:
-	if _finished or _mode != Session.Mode.PUZZLE or not is_instance_valid(target):
+func _on_puzzle_targets_changed(filled: int, total: int) -> void:
+	if _mode != Session.Mode.PUZZLE:
 		return
-	_targets_filled += 1
-	_score += 100
-	_hud.set_score(_score)
+	_hud.set_objective("ЦЕЛИ: %d / %d" % [filled, total])
 	_hud.pulse_score()
-	_hud.set_objective("ЦЕЛИ: %d / %d" % [_targets_filled, _targets_total])
-	var screen_position := get_viewport().get_canvas_transform() * target.global_position
-	_hud.popup_points(screen_position, "+100", Color("9dffb0"))
-	_effects.shockwave(target.global_position, Color("4df4ff"), 20.0, 190.0, 0.6)
-	_effects.confetti(target.global_position, 18)
-	_hud.flash(Color("4df4ff"), 0.18)
+
+
+func _on_puzzle_target_hit(world_position: Vector2) -> void:
+	_effects.shockwave(world_position, Color("4df4ff"), 20.0, 190.0, 0.6)
+	_effects.confetti(world_position, 16)
+	_hud.flash(Color("4df4ff"), 0.14)
 	_apply_shake(4.0)
-	if _targets_filled >= _targets_total:
+
+
+func _on_puzzle_fragment_lost(world_position: Vector2) -> void:
+	_effects.sparks(world_position, Color("ff4a6a"), 12)
+	_apply_shake(2.0)
+
+
+func _on_puzzle_completed(success: bool) -> void:
+	if _finished:
+		return
+	if success:
 		_finish(true, "ВСЕ ЦЕЛИ ПОРАЖЕНЫ")
+	else:
+		var reason := _puzzle_manager.fail_reason
+		_finish(false, reason if reason != "" else "ГОЛОВОЛОМКА ПРОВАЛЕНА")
 
 
 func _on_gravity_changed(direction: Vector2) -> void:
@@ -536,6 +508,8 @@ func _update_hud_timer(force: bool = false) -> void:
 	var text := ""
 	if _mode == Session.Mode.ENDLESS:
 		text = _format_time(_elapsed)
+	elif _mode == Session.Mode.PUZZLE:
+		text = _puzzle_manager.get_time_text()
 	else:
 		text = _format_time(_time_left)
 	if force or text != _last_timer_text:
@@ -579,6 +553,7 @@ func _finish(won: bool, reason: String) -> void:
 	_running = false
 	_slice.set_active(false)
 	_gravity.set_active(false)
+	_hud.set_retry_visible(false)
 	Engine.time_scale = 1.0
 	_hud.set_gravity_countdown(1.0, false)
 
@@ -586,10 +561,13 @@ func _finish(won: bool, reason: String) -> void:
 	var details := reason
 	var show_next := false
 	var next_label := "ДАЛЬШЕ"
+	var menu_label := "В МЕНЮ"
+	var result_stars := 0
 
 	match _mode:
 		Session.Mode.CAMPAIGN:
 			var stars := _stars_for_result() if won else 0
+			result_stars = stars
 			SaveManager.record_campaign(_current_level, _score, stars)
 			if won:
 				title = "УРОВЕНЬ %d ПРОЙДЕН" % _current_level
@@ -605,26 +583,27 @@ func _finish(won: bool, reason: String) -> void:
 		Session.Mode.ENDLESS:
 			SaveManager.record_endless(_score)
 			title = "ЗАБЕГ ОКОНЧЕН"
-			details = "СЧЁТ: %d\nРЕКОРД: %d\n%s" % [
-				_score, SaveManager.endless_best, reason
-			]
+			details = "СЧЁТ: %d\nРЕКОРД: %d\n%s" % [_score, SaveManager.endless_best, reason]
 
 		Session.Mode.PUZZLE:
+			var stars := _puzzle_manager.get_stars() if won else 0
+			result_stars = stars
 			if won:
-				SaveManager.record_puzzle(_puzzle_index, _score)
+				SaveManager.record_puzzle(_puzzle_index, _score, stars)
 				title = "ГОЛОВОЛОМКА РЕШЕНА"
-				details = "ЦЕЛИ: %d / %d\nСЧЁТ: %d" % [
-					_targets_filled, _targets_total, _score
+				details = "%s\nСЧЁТ: %d\nЗВЁЗДЫ: %d / 3" % [
+					_puzzle_manager.get_summary(), _score, stars
 				]
-				show_next = _puzzle_index < PUZZLES.size()
+				show_next = _puzzle_index < PuzzleData.PUZZLE_COUNT
 				next_label = "ГОЛОВОЛОМКА %d" % (_puzzle_index + 1)
 			else:
 				title = "ГОЛОВОЛОМКА ПРОВАЛЕНА"
 				details = "ЦЕЛИ: %d / %d\n%s" % [
-					_targets_filled, _targets_total, reason
+					_puzzle_manager.filled_need, _puzzle_manager.total_need, reason
 				]
+			menu_label = "К УРОВНЯМ"
 
-	_hud.show_result(won, title, details, show_next, next_label)
+	_hud.show_result(won, title, details, show_next, next_label, menu_label, result_stars)
 
 
 func _on_retry_pressed() -> void:
@@ -638,13 +617,16 @@ func _on_next_pressed() -> void:
 		Session.Mode.CAMPAIGN:
 			Session.start_campaign(mini(_current_level + 1, LEVELS.size()))
 		Session.Mode.PUZZLE:
-			Session.start_puzzle(mini(_puzzle_index + 1, PUZZLES.size()))
+			Session.start_puzzle(mini(_puzzle_index + 1, PuzzleData.PUZZLE_COUNT))
 	get_tree().reload_current_scene()
 
 
 func _on_menu_pressed() -> void:
 	Engine.time_scale = 1.0
-	get_tree().change_scene_to_file("res://scenes/Main.tscn")
+	var target_scene := MAIN_SCENE
+	if _mode == Session.Mode.PUZZLE:
+		target_scene = PUZZLE_SELECT_SCENE
+	get_tree().change_scene_to_file(target_scene)
 
 
 func _exit_tree() -> void:
