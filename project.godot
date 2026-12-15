@@ -7,7 +7,7 @@ config_version=5
 
 config/name="Грави-Режь — Gravity Slice"
 config/description="Неоновый аркадный прототип: многократные разрезы, физика осколков и 50 головоломок."
-config/version="1.2.0"
+config/version="1.2.1"
 run/main_scene="res://scenes/Main.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
 config/icon="res://icon.svg"

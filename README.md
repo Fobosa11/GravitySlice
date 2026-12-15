@@ -5,9 +5,9 @@
 направление. Есть три режима, **200 головоломок**, локальный прогресс и атласная
 графика из двух PNG-листов.
 
-Версия исходников: **1.2.0** — геймплей линии 1.0, ещё 150 головоломок,
-исправленное резание по площади, крупный интерфейс, сохранение прогресса
-и красный ореол вокруг бомбы.
+Версия исходников: **1.2.1** — геймплей линии 1.0, ещё 150 головоломок,
+исправленное резание по площади, крупный интерфейс, сохранение прогресса,
+красный ореол вокруг бомбы, свайп-скролл списка и кнопки «НАЗАД».
 Игра полностью офлайн: сеть, реклама и аналитика не используются,
 в Android-манифесте нет `android.permission.INTERNET`.
 
@@ -21,10 +21,10 @@
 ## Скачать
 
 - GitHub: [Fobosa11/GravitySlice](https://github.com/Fobosa11/GravitySlice)
-- Релиз: [Грави-Режь v1.2.0](https://github.com/Fobosa11/GravitySlice/releases/tag/v1.2.0)
-- Android APK: [GravitySlice-1.2.0-debug.apk](https://github.com/Fobosa11/GravitySlice/releases/download/v1.2.0/GravitySlice-1.2.0-debug.apk)
-  (32 160 805 байт, SHA-256 `0DA6B2193A63BBA86C5513868203FE21A90A9A6CA44AC5C1A3FD8B36B56D365D`)
-- Предыдущие версии (`v0.9.0`, `v1.0.0`, `v1.0.1`, `v1.1.0`) оставлены в истории Releases.
+- Релиз: [Грави-Режь v1.2.1](https://github.com/Fobosa11/GravitySlice/releases/tag/v1.2.1)
+- Android APK: [GravitySlice-1.2.1-debug.apk](https://github.com/Fobosa11/GravitySlice/releases/download/v1.2.1/GravitySlice-1.2.1-debug.apk)
+  (32 164 901 байт, SHA-256 `D8942A8D63806E904BD767A7A8440F387ECDB9BFC167A30D095F5D09822200AA`)
+- Предыдущие версии (`v0.9.0`, `v1.0.0`, `v1.0.1`, `v1.1.0`, `v1.2.0`) оставлены в истории Releases.
 
 ## Запуск
 
@@ -98,7 +98,12 @@ godot --path .
 - закрытые — `node_locked`, приглушённая цифра и `icon_lock`;
 - заголовки тем на `panel_small`, цвета `#4ff0ff` / `#ff4fd8`, счётчик звёзд темы;
 - кнопки «НАЗАД» и «ПРОДОЛЖИТЬ» высотой 58 px, отступы от краёв 16 px;
+- список прокручивается свайпом прямо по карточкам (не только за полосу);
 - заголовок 28 px, прогресс 20 px, подсказка 18 px — без обрезки по краям.
+
+В игре постоянно видна кнопка **«НАЗАД»**: из головоломки она ведёт к списку
+уровней, из кампании/бесконечности — в главное меню. Также работают системная
+кнопка Android «назад» и `Esc`.
 
 ## Ореол бомбы
 
@@ -315,7 +320,8 @@ GravitySlice/
 │   ├── release-v0.9.0.md
 │   ├── release-v1.0.0.md
 │   ├── release-v1.0.1.md
-│   └── release-v1.2.0.md
+│   ├── release-v1.2.0.md
+│   └── release-v1.2.1.md
 ├── scenes/
 │   ├── Main.tscn
 │   ├── Game.tscn
@@ -375,8 +381,8 @@ godot --headless --path . res://tests/AllPuzzles.tscn
 
 Последний прогон: **SmokeTest — PASS, 0 failures**, **AllPuzzles — PASS**.
 Проверяются резка крупных кусков глубже старого лимита, блокировка мелких,
-лимит 80, бомба и её ореол, 200 карточек 118×118, а также сохранение звёзд
-и миграция `progress.cfg` 50 → 200.
+лимит 80, бомба и её ореол, 200 карточек 118×118, свайп-скролл списка,
+кнопка «НАЗАД» в игре, сохранение звёзд и миграция `progress.cfg` 50 → 200.
 `SmokeTest` не портит существующий прогресс: файл резервируется и
 восстанавливается после теста.
 
@@ -384,17 +390,17 @@ godot --headless --path . res://tests/AllPuzzles.tscn
 
 Нужны Android SDK, JDK 17 и установленные export templates Godot 4.7.2.
 В `export_presets.cfg` уже задан пресет `Android` (`com.fobosa11.gravityslice`,
-значение versionCode 5, versionName 1.2.0, arm64-v8a, без интернета).
+значение versionCode 6, versionName 1.2.1, arm64-v8a, без интернета).
 
 ```bash
-godot --headless --path . --export-debug "Android" "build/GravitySlice-1.2.0-debug.apk"
+godot --headless --path . --export-debug "Android" "build/GravitySlice-1.2.1-debug.apk"
 ```
 
-Проверочная сборка: **32 160 805 байт**, SHA-256
-`0DA6B2193A63BBA86C5513868203FE21A90A9A6CA44AC5C1A3FD8B36B56D365D`.
+Проверочная сборка: **32 164 901 байт**, SHA-256
+`D8942A8D63806E904BD767A7A8440F387ECDB9BFC167A30D095F5D09822200AA`.
 APK подписан debug-ключом, архитектура `arm64-v8a`, `minSdk 24`, без интернет-разрешения.
 
-Релиз **v1.2.0** опубликован в GitHub Releases вместе с этим APK.
+Релиз **v1.2.1** опубликован в GitHub Releases вместе с этим APK.
 Предыдущие версии оставлены в истории; прогресс в `progress.cfg` сохраняется.
 
 ## Оптимизация и ограничения

@@ -629,5 +629,16 @@ func _on_menu_pressed() -> void:
 	get_tree().change_scene_to_file(target_scene)
 
 
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		_on_menu_pressed()
+		get_viewport().set_input_as_handled()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		_on_menu_pressed()
+
+
 func _exit_tree() -> void:
 	Engine.time_scale = 1.0

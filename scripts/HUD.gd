@@ -31,6 +31,7 @@ var _next_button: Button
 var _retry_button: Button
 var _menu_button: Button
 var _quick_retry_button: Button
+var _back_button: Button
 var _result_stars: HBoxContainer
 var _star_rects: Array[TextureRect] = []
 
@@ -112,6 +113,29 @@ func _build_interface() -> void:
 		_quick_retry_button.add_theme_constant_override("icon_max_width", 22)
 	_quick_retry_button.pressed.connect(func() -> void: retry_pressed.emit())
 	add_child(_quick_retry_button)
+
+	# Постоянная кнопка назад: из головоломки — к уровням, из забега — в меню.
+	_back_button = _make_button("НАЗАД", CYAN)
+	_back_button.custom_minimum_size = Vector2(160.0, 54.0)
+	_back_button.size = Vector2(160.0, 54.0)
+	_back_button.add_theme_font_size_override("font_size", 21)
+	# Для постоянной кнопки назад нужен явный прямоугольник, а не тонкая
+	# текстура-капсула: на светлом фоне она терялась.
+	var back_normal := _button_style(CYAN, 0.20)
+	back_normal.border_color = Color(CYAN, 0.95)
+	back_normal.set_border_width_all(3)
+	var back_hover := _button_style(CYAN, 0.32)
+	back_hover.border_color = Color.WHITE
+	back_hover.set_border_width_all(3)
+	var back_pressed := _button_style(CYAN, 0.46)
+	back_pressed.border_color = Color.WHITE
+	back_pressed.set_border_width_all(3)
+	_back_button.add_theme_stylebox_override("normal", back_normal)
+	_back_button.add_theme_stylebox_override("hover", back_hover)
+	_back_button.add_theme_stylebox_override("pressed", back_pressed)
+	UIStyle.apply_icon(_back_button, "icon_arrow_left", 22)
+	_back_button.pressed.connect(func() -> void: menu_pressed.emit())
+	add_child(_back_button)
 
 	_flash = ColorRect.new()
 	_flash.name = "Flash"
@@ -285,6 +309,8 @@ func _layout() -> void:
 
 	_quick_retry_button.position = Vector2(viewport_size.x - 176.0, viewport_size.y - 170.0)
 	_quick_retry_button.size = Vector2(160.0, 54.0)
+	_back_button.position = Vector2(18.0, 146.0)
+	_back_button.size = Vector2(160.0, 54.0)
 
 
 func set_score(value: int) -> void:

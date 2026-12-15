@@ -71,6 +71,8 @@ func _run() -> void:
 	var hud: GameHUD = game.get_node("HUDLayer/HUD")
 	var gravity: GravityManager = game.get_node("Gravity")
 	_check(hud != null and slice != null, "игровые системы созданы")
+	_check(hud.get("_back_button") != null and hud.get("_back_button").visible,
+		"в игре есть кнопка назад")
 
 	var fruit: ObjectBase = game.call("_spawn_object", "fruit", Vector2(360.0, 640.0), Vector2.ZERO)
 	await get_tree().process_frame
@@ -181,13 +183,18 @@ func _run() -> void:
 	print("=== CHAIN / GRAVITY ===")
 	var chain_target: ObjectBase = game.call("_spawn_object", "fruit", Vector2(560.0, 700.0), Vector2.ZERO)
 	await get_tree().process_frame
-	var chain_fragment: Fragment = _find_fragment(get_tree().get_nodes_in_group("fragments"), 1)
+	var chain_fragment: Fragment = null
+	for node in get_tree().get_nodes_in_group("fragments"):
+		if node is Fragment:
+			var candidate := node as Fragment
+			if candidate.slice_depth == 1 and candidate.melt_after < 0.0 and not candidate.is_retiring:
+				chain_fragment = candidate
+				break
 	var chain_score: int = game.get("_score")
 	if chain_fragment != null:
 		chain_fragment.linear_velocity = Vector2(700.0, 0.0)
 		chain_fragment.impacted.emit(chain_fragment, chain_target, chain_target.global_position)
-		await get_tree().process_frame
-		await get_tree().process_frame
+		await _wait_real(0.25)
 	_check(chain_fragment != null and game.get("_score") > chain_score, "осколок разрезает другой объект")
 
 	var old_direction := gravity.direction
@@ -324,6 +331,31 @@ func _run() -> void:
 		if card.custom_minimum_size != LevelCard.CARD_SIZE:
 			wrong_size += 1
 	_check(wrong_size == 0, "все карточки имеют единый увеличенный размер")
+
+	var scroll := select.get("_scroll") as ScrollContainer
+	_check(scroll != null, "список уровней использует ScrollContainer")
+	if scroll != null:
+		scroll.scroll_vertical = 0
+		var rect := scroll.get_global_rect()
+		var touch_pos := rect.position + Vector2(rect.size.x * 0.5, rect.size.y * 0.5)
+		_check(rect.has_point(touch_pos), "точка свайпа внутри списка")
+		var scroll_press := InputEventScreenTouch.new()
+		scroll_press.index = 0
+		scroll_press.pressed = true
+		scroll_press.position = touch_pos
+		select.call("_input", scroll_press)
+		var scroll_drag := InputEventScreenDrag.new()
+		scroll_drag.index = 0
+		scroll_drag.position = touch_pos + Vector2(0.0, -140.0)
+		scroll_drag.relative = Vector2(0.0, -140.0)
+		select.call("_input", scroll_drag)
+		await get_tree().process_frame
+		_check(scroll.scroll_vertical > 0, "свайп прокручивает список уровней")
+		var scroll_release := InputEventScreenTouch.new()
+		scroll_release.index = 0
+		scroll_release.pressed = false
+		scroll_release.position = scroll_drag.position
+		select.call("_input", scroll_release)
 	select.queue_free()
 	await get_tree().process_frame
 

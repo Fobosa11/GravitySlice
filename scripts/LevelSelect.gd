@@ -12,7 +12,11 @@ const MUTED := Color("b0b0d0")
 const DIM := Color("6a6a8a")
 
 var _transition: ColorRect
+var _scroll: ScrollContainer
 var _launching := false
+var _drag_index := -1
+var _drag_start := Vector2.ZERO
+var _dragging := false
 
 
 func _ready() -> void:
@@ -66,15 +70,16 @@ func _build_interface() -> void:
 	)
 	root.add_child(progress)
 
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	root.add_child(scroll)
+	_scroll = ScrollContainer.new()
+	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.scroll_deadzone = 8
+	root.add_child(_scroll)
 
 	var content := VBoxContainer.new()
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	content.add_theme_constant_override("separation", 12)
-	scroll.add_child(content)
+	_scroll.add_child(content)
 
 	var all_levels := PuzzleData.all()
 	var current_id := SaveManager.get_next_puzzle()
@@ -210,6 +215,47 @@ func _label(text: String, font_size: int, color: Color, align: HorizontalAlignme
 	label.add_theme_constant_override("outline_size", 4)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return label
+
+
+## Ручной drag-scroll: карточки — Button, поэтому на телефоне свайп по ним
+## иначе не доходил до ScrollContainer.
+func _input(event: InputEvent) -> void:
+	if _launching or _scroll == null:
+		return
+	if event is InputEventScreenTouch:
+		var touch := event as InputEventScreenTouch
+		if touch.pressed:
+			# Не проверяем точное попадание в ScrollContainer: на Android
+			# координаты касания могут быть в координатах окна, а не канвы.
+			# Короткий тап по кнопке всё равно доходит до Button, а свайп — сюда.
+			_drag_index = touch.index
+			_drag_start = touch.position
+			_dragging = false
+		elif touch.index == _drag_index:
+			if _dragging:
+				get_viewport().set_input_as_handled()
+			_drag_index = -1
+			_dragging = false
+	elif event is InputEventScreenDrag and _drag_index >= 0:
+		var drag := event as InputEventScreenDrag
+		if drag.index != _drag_index:
+			return
+		if not _dragging and absf(drag.position.y - _drag_start.y) > 10.0:
+			_dragging = true
+		if _dragging:
+			_scroll.scroll_vertical -= int(round(drag.relative.y))
+			get_viewport().set_input_as_handled()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		_go_back()
+		get_viewport().set_input_as_handled()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		_go_back()
 
 
 func _start_puzzle(id: int) -> void:
