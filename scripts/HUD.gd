@@ -59,57 +59,57 @@ func _process(delta: float) -> void:
 
 
 func _build_interface() -> void:
-	_score_caption = _new_label("ОЧКИ", 18, MUTED, HORIZONTAL_ALIGNMENT_LEFT)
+	_score_caption = _new_label("ОЧКИ", 21, MUTED, HORIZONTAL_ALIGNMENT_LEFT)
 	add_child(_score_caption)
 
 	_score_label = _new_label("0", 58, CYAN, HORIZONTAL_ALIGNMENT_LEFT)
 	add_child(_score_label)
 
-	_goal_label = _new_label("ЦЕЛЬ: 0", 19, GOLD, HORIZONTAL_ALIGNMENT_LEFT)
+	_goal_label = _new_label("ЦЕЛЬ: 0", 22, GOLD, HORIZONTAL_ALIGNMENT_LEFT)
 	add_child(_goal_label)
 
-	_mode_label = _new_label("КАМПАНИЯ", 19, MUTED, HORIZONTAL_ALIGNMENT_CENTER)
+	_mode_label = _new_label("КАМПАНИЯ", 21, MUTED, HORIZONTAL_ALIGNMENT_CENTER)
 	add_child(_mode_label)
 
-	_timer_label = _new_label("00:00", 31, Color("e8f6ff"), HORIZONTAL_ALIGNMENT_CENTER)
+	_timer_label = _new_label("00:00", 34, Color("e8f6ff"), HORIZONTAL_ALIGNMENT_CENTER)
 	add_child(_timer_label)
 
-	_lives_label = _new_label("ЖИЗНИ: 3", 23, PINK, HORIZONTAL_ALIGNMENT_RIGHT)
+	_lives_label = _new_label("ЖИЗНИ: 3", 25, PINK, HORIZONTAL_ALIGNMENT_RIGHT)
 	add_child(_lives_label)
 
 	_hint_label = _new_label(
 		"СВАЙП — РЕЗАТЬ   ·   ДВОЙНОЙ ТАП — ГРАВИТАЦИЯ",
-		14,
-		Color(MUTED, 0.9),
+		20,
+		Color(MUTED, 0.95),
 		HORIZONTAL_ALIGNMENT_CENTER
 	)
 	add_child(_hint_label)
 
-	_toast_label = _new_label("", 22, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	_toast_label = _new_label("", 24, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 	_toast_label.modulate.a = 0.0
 	add_child(_toast_label)
 
-	_announce_title = _new_label("", 48, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+	_announce_title = _new_label("", 52, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
 	_announce_title.add_theme_constant_override("outline_size", 12)
 	_announce_title.add_theme_color_override("font_outline_color", Color("140d2c"))
 	_announce_title.modulate.a = 0.0
 	add_child(_announce_title)
 
-	_announce_subtitle = _new_label("", 20, CYAN, HORIZONTAL_ALIGNMENT_CENTER)
+	_announce_subtitle = _new_label("", 22, CYAN, HORIZONTAL_ALIGNMENT_CENTER)
 	_announce_subtitle.modulate.a = 0.0
 	add_child(_announce_subtitle)
 
 	# Компактная кнопка «Заново» — появляется только в головоломках.
 	_quick_retry_button = _make_button("ЗАНОВО", PINK)
-	_quick_retry_button.custom_minimum_size = Vector2(112.0, 42.0)
-	_quick_retry_button.size = Vector2(112.0, 42.0)
-	_quick_retry_button.add_theme_font_size_override("font_size", 15)
+	_quick_retry_button.custom_minimum_size = Vector2(160.0, 54.0)
+	_quick_retry_button.size = Vector2(160.0, 54.0)
+	_quick_retry_button.add_theme_font_size_override("font_size", 20)
 	_quick_retry_button.visible = false
 	var restart_icon := AssetLibrary.get_tex("ui", "icon_restart")
 	if restart_icon != null:
 		_quick_retry_button.icon = restart_icon
 		_quick_retry_button.expand_icon = true
-		_quick_retry_button.add_theme_constant_override("icon_max_width", 18)
+		_quick_retry_button.add_theme_constant_override("icon_max_width", 22)
 	_quick_retry_button.pressed.connect(func() -> void: retry_pressed.emit())
 	add_child(_quick_retry_button)
 
@@ -138,7 +138,7 @@ func _build_result_overlay() -> void:
 	_overlay.add_child(center)
 
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(590.0, 0.0)
+	panel.custom_minimum_size = Vector2(620.0, 0.0)
 	var panel_style := StyleBoxFlat.new()
 	panel_style.bg_color = Color("0b0b22")
 	panel_style.border_color = Color(CYAN, 0.65)
@@ -146,9 +146,9 @@ func _build_result_overlay() -> void:
 	panel_style.set_corner_radius_all(22)
 	panel_style.shadow_color = Color(CYAN, 0.16)
 	panel_style.shadow_size = 24
-	panel_style.set_content_margin_all(30)
+	panel_style.set_content_margin_all(34)
 	panel.add_theme_stylebox_override("panel", panel_style)
-	var panel_texture := UIStyle.panel_style("panel_main", Color(0.12, 0.12, 0.24, 0.96), 30.0)
+	var panel_texture := UIStyle.panel_style("panel_main", Color(0.12, 0.12, 0.24, 0.96), 34.0)
 	if panel_texture != null:
 		panel.add_theme_stylebox_override("panel", panel_texture)
 	center.add_child(panel)
@@ -157,7 +157,7 @@ func _build_result_overlay() -> void:
 	box.add_theme_constant_override("separation", 14)
 	panel.add_child(box)
 
-	_result_title = _new_label("УРОВЕНЬ ПРОЙДЕН", 40, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+	_result_title = _new_label("УРОВЕНЬ ПРОЙДЕН", 44, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
 	_result_title.add_theme_constant_override("outline_size", 10)
 	_result_title.add_theme_color_override("font_outline_color", Color("20113a"))
 	_result_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -169,16 +169,16 @@ func _build_result_overlay() -> void:
 	_result_stars.visible = false
 	for i in range(3):
 		var star := TextureRect.new()
-		star.custom_minimum_size = Vector2(44.0, 44.0)
+		star.custom_minimum_size = Vector2(50.0, 50.0)
 		star.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		star.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		_result_stars.add_child(star)
 		_star_rects.append(star)
 	box.add_child(_result_stars)
 
-	_result_details = _new_label("", 21, Color("c6c8ee"), HORIZONTAL_ALIGNMENT_CENTER)
+	_result_details = _new_label("", 23, Color("c6c8ee"), HORIZONTAL_ALIGNMENT_CENTER)
 	_result_details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_result_details.custom_minimum_size.y = 94.0
+	_result_details.custom_minimum_size.y = 104.0
 	box.add_child(_result_details)
 
 	var spacer := Control.new()
@@ -229,9 +229,9 @@ func _new_label(text: String, font_size: int, color: Color, alignment: Horizonta
 func _make_button(text: String, color: Color) -> Button:
 	var button := Button.new()
 	button.text = text
-	button.custom_minimum_size = Vector2(0.0, 62.0)
+	button.custom_minimum_size = Vector2(0.0, 68.0)
 	button.focus_mode = Control.FOCUS_NONE
-	button.add_theme_font_size_override("font_size", 23)
+	button.add_theme_font_size_override("font_size", 26)
 	button.add_theme_color_override("font_color", color.lightened(0.35))
 	button.add_theme_color_override("font_hover_color", Color.WHITE)
 	button.add_theme_color_override("font_pressed_color", Color.WHITE)
@@ -249,42 +249,42 @@ func _button_style(color: Color, fill_alpha: float) -> StyleBoxFlat:
 	style.border_color = Color(color, 0.8)
 	style.set_border_width_all(2)
 	style.set_corner_radius_all(14)
-	style.content_margin_left = 18.0
-	style.content_margin_right = 18.0
-	style.content_margin_top = 10.0
-	style.content_margin_bottom = 10.0
+	style.content_margin_left = 22.0
+	style.content_margin_right = 22.0
+	style.content_margin_top = 12.0
+	style.content_margin_bottom = 12.0
 	return style
 
 
 func _layout() -> void:
 	var viewport_size := size
-	_score_caption.position = Vector2(28.0, 20.0)
-	_score_caption.size = Vector2(220.0, 24.0)
+	_score_caption.position = Vector2(28.0, 18.0)
+	_score_caption.size = Vector2(230.0, 28.0)
 	_score_label.position = Vector2(26.0, 36.0)
-	_score_label.size = Vector2(270.0, 68.0)
-	_goal_label.position = Vector2(29.0, 103.0)
-	_goal_label.size = Vector2(300.0, 28.0)
+	_score_label.size = Vector2(290.0, 72.0)
+	_goal_label.position = Vector2(29.0, 108.0)
+	_goal_label.size = Vector2(320.0, 32.0)
 
-	_mode_label.position = Vector2(0.0, 22.0)
-	_mode_label.size = Vector2(viewport_size.x, 28.0)
-	_timer_label.position = Vector2(0.0, 52.0)
-	_timer_label.size = Vector2(viewport_size.x, 40.0)
+	_mode_label.position = Vector2(140.0, 20.0)
+	_mode_label.size = Vector2(viewport_size.x - 280.0, 32.0)
+	_timer_label.position = Vector2(0.0, 54.0)
+	_timer_label.size = Vector2(viewport_size.x, 44.0)
 
-	_lives_label.position = Vector2(viewport_size.x - 270.0, 30.0)
-	_lives_label.size = Vector2(242.0, 34.0)
+	_lives_label.position = Vector2(viewport_size.x - 280.0, 28.0)
+	_lives_label.size = Vector2(252.0, 38.0)
 
-	_toast_label.position = Vector2(0.0, 168.0)
-	_toast_label.size = Vector2(viewport_size.x, 34.0)
+	_toast_label.position = Vector2(0.0, 176.0)
+	_toast_label.size = Vector2(viewport_size.x, 38.0)
 	_announce_title.position = Vector2(40.0, viewport_size.y * 0.33)
-	_announce_title.size = Vector2(viewport_size.x - 80.0, 64.0)
-	_announce_subtitle.position = Vector2(40.0, viewport_size.y * 0.33 + 68.0)
-	_announce_subtitle.size = Vector2(viewport_size.x - 80.0, 34.0)
+	_announce_title.size = Vector2(viewport_size.x - 80.0, 68.0)
+	_announce_subtitle.position = Vector2(40.0, viewport_size.y * 0.33 + 72.0)
+	_announce_subtitle.size = Vector2(viewport_size.x - 80.0, 38.0)
 
-	_hint_label.position = Vector2(50.0, viewport_size.y - 92.0)
-	_hint_label.size = Vector2(viewport_size.x - 100.0, 46.0)
+	_hint_label.position = Vector2(36.0, viewport_size.y - 112.0)
+	_hint_label.size = Vector2(viewport_size.x - 72.0, 64.0)
 
-	_quick_retry_button.position = Vector2(viewport_size.x - 140.0, viewport_size.y - 150.0)
-	_quick_retry_button.size = Vector2(112.0, 42.0)
+	_quick_retry_button.position = Vector2(viewport_size.x - 176.0, viewport_size.y - 170.0)
+	_quick_retry_button.size = Vector2(160.0, 54.0)
 
 
 func set_score(value: int) -> void:
@@ -328,16 +328,36 @@ func set_standard_hint() -> void:
 
 
 func set_hint(text: String) -> void:
-	var uppercase := text.to_upper()
-	# Без autowrap: вручную переносим длинную подсказку на две строки,
-	# чтобы она гарантированно оставалась над нижним краем экрана.
-	if uppercase.length() > 68:
-		var split := uppercase.find(" ", 52)
-		if split < 0:
-			split = uppercase.find(" ", 34)
-		if split > 0:
-			uppercase = uppercase.substr(0, split) + "\n" + uppercase.substr(split + 1)
-	_hint_label.text = uppercase
+	# Ручной перенос максимум на две строки: Label не должен разрастаться
+	# шире экрана и вылезать за правый край.
+	_hint_label.text = _wrap_hint(text.to_upper(), 44, 2)
+
+
+func _wrap_hint(text: String, max_chars: int, max_lines: int) -> String:
+	var words := text.split(" ", false)
+	var lines: Array[String] = []
+	var current := ""
+	var truncated := false
+	for word in words:
+		var next := word if current.is_empty() else current + " " + word
+		if next.length() <= max_chars:
+			current = next
+		else:
+			if not current.is_empty():
+				lines.append(current)
+			if lines.size() >= max_lines:
+				truncated = true
+				current = ""
+				break
+			current = word
+	if not current.is_empty() and lines.size() < max_lines:
+		lines.append(current)
+	if truncated and not lines.is_empty():
+		var last := lines[lines.size() - 1]
+		if last.length() > max_chars - 3:
+			last = last.substr(0, max_chars - 3)
+		lines[lines.size() - 1] = last + "…"
+	return "\n".join(lines)
 
 
 func set_retry_visible(value: bool) -> void:
@@ -440,7 +460,9 @@ func hide_result() -> void:
 
 
 func _draw() -> void:
-	var center := Vector2(size.x - 70.0, 194.0)
+	# Тёмная плашка под нижней подсказкой: текст читается и на светлых целях.
+	draw_rect(Rect2(18.0, size.y - 122.0, size.x - 36.0, 92.0), Color(0.01, 0.01, 0.05, 0.6), true)
+	var center := Vector2(size.x - 82.0, 208.0)
 	var ring_color := Color(CYAN, 0.5)
 	if _gravity_direction.x > 0.5:
 		ring_color = Color("8dff9b")
@@ -449,15 +471,15 @@ func _draw() -> void:
 	elif _gravity_direction.y < -0.5:
 		ring_color = Color(PINK)
 
-	draw_circle(center, 34.0, Color(0.02, 0.03, 0.09, 0.55))
-	draw_arc(center, 34.0, 0.0, TAU, 40, Color(ring_color, 0.28), 1.5, true)
+	draw_circle(center, 40.0, Color(0.02, 0.03, 0.09, 0.55))
+	draw_arc(center, 40.0, 0.0, TAU, 40, Color(ring_color, 0.28), 1.8, true)
 
 	if _show_gravity_countdown:
 		var start := -PI * 0.5
 		var end := start + TAU * _gravity_progress
-		draw_arc(center, 34.0, start, end, 40, Color(ring_color, 0.85), 3.0, true)
+		draw_arc(center, 40.0, start, end, 40, Color(ring_color, 0.85), 3.5, true)
 	else:
-		draw_arc(center, 34.0, 0.0, TAU, 40, Color(ring_color, 0.5), 2.0, true)
+		draw_arc(center, 40.0, 0.0, TAU, 40, Color(ring_color, 0.5), 2.2, true)
 
 	# Стрелка направления гравитации. Если есть атлас — используем готовую иконку.
 	var direction := _gravity_direction
@@ -467,7 +489,7 @@ func _draw() -> void:
 	if gravity_icon != null:
 		draw_texture_rect(
 			gravity_icon,
-			Rect2(center - Vector2(26.0, 26.0), Vector2(52.0, 52.0)),
+			Rect2(center - Vector2(30.0, 30.0), Vector2(60.0, 60.0)),
 			false,
 			Color(1.0, 1.0, 1.0, 0.9)
 		)
@@ -479,15 +501,15 @@ func _draw() -> void:
 		draw_line(tip, tip - direction * 9.0 + perpendicular * 6.5, ring_color, 3.0, true)
 		draw_line(tip, tip - direction * 9.0 - perpendicular * 6.5, ring_color, 3.0, true)
 
-	var caption_pos := Vector2(center.x - 47.0, center.y + 40.0)
+	var caption_pos := Vector2(center.x - 56.0, center.y + 48.0)
 	draw_string(
 		ThemeDB.fallback_font,
 		caption_pos,
 		"ГРАВИТАЦИЯ",
 		HORIZONTAL_ALIGNMENT_CENTER,
-		94.0,
-		12,
-		Color(MUTED, 0.8)
+		112.0,
+		17,
+		Color(MUTED, 0.85)
 	)
 
 

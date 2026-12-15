@@ -31,16 +31,16 @@ func _build_interface() -> void:
 	add_child(center)
 
 	var column := VBoxContainer.new()
-	column.custom_minimum_size = Vector2(590.0, 0.0)
-	column.add_theme_constant_override("separation", 15)
+	column.custom_minimum_size = Vector2(640.0, 0.0)
+	column.add_theme_constant_override("separation", 18)
 	column.alignment = BoxContainer.ALIGNMENT_CENTER
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	center.add_child(column)
 
-	var eyebrow := _label("GRAVITY SLICE  //  OFFLINE  //  1.0.1", 15, Color(CYAN, 0.72), HORIZONTAL_ALIGNMENT_CENTER)
+	var eyebrow := _label("GRAVITY SLICE  //  OFFLINE  //  1.2", 17, Color(CYAN, 0.72), HORIZONTAL_ALIGNMENT_CENTER)
 	column.add_child(eyebrow)
 
-	var title := _label("ГРАВИ-РЕЖЬ", 68, Color("f5f2ff"), HORIZONTAL_ALIGNMENT_CENTER)
+	var title := _label("ГРАВИ-РЕЖЬ", 72, Color("f5f2ff"), HORIZONTAL_ALIGNMENT_CENTER)
 	title.add_theme_constant_override("outline_size", 15)
 	title.add_theme_color_override("font_outline_color", Color("2b0d48"))
 	title.add_theme_color_override("font_shadow_color", Color(1.0, 0.23, 0.65, 0.35))
@@ -48,7 +48,7 @@ func _build_interface() -> void:
 	title.add_theme_constant_override("shadow_offset_y", 5)
 	column.add_child(title)
 
-	var subtitle := _label("РЕЖЬ  ·  ЛЕТИ  ·  ПЕРЕВОРАЧИВАЙ ГРАВИТАЦИЮ", 18, Color("bcc4ef"), HORIZONTAL_ALIGNMENT_CENTER)
+	var subtitle := _label("РЕЖЬ  ·  ЛЕТИ  ·  ПЕРЕВОРАЧИВАЙ ГРАВИТАЦИЮ", 20, Color("bcc4ef"), HORIZONTAL_ALIGNMENT_CENTER)
 	column.add_child(subtitle)
 
 	column.add_child(_separator())
@@ -60,23 +60,23 @@ func _build_interface() -> void:
 	_campaign_button = _mode_button("", CYAN)
 	column.add_child(_campaign_button)
 	_campaign_button.pressed.connect(_on_campaign_pressed)
-	UIStyle.apply_icon(_campaign_button, "icon_fruit", 38)
+	UIStyle.apply_icon(_campaign_button, "icon_fruit", 42)
 
 	_endless_button = _mode_button("", PINK)
 	column.add_child(_endless_button)
 	_endless_button.pressed.connect(_on_endless_pressed)
-	UIStyle.apply_icon(_endless_button, "icon_trophy", 38)
+	UIStyle.apply_icon(_endless_button, "icon_trophy", 42)
 
 	_puzzle_button = _mode_button("", GOLD)
 	column.add_child(_puzzle_button)
 	_puzzle_button.pressed.connect(_on_puzzle_pressed)
-	UIStyle.apply_icon(_puzzle_button, "icon_target", 38)
+	UIStyle.apply_icon(_puzzle_button, "icon_target", 42)
 
 	column.add_child(_separator())
 
-	var stats := _label("", 16, Color(MUTED, 0.92), HORIZONTAL_ALIGNMENT_CENTER)
+	var stats := _label("", 20, Color(MUTED, 0.92), HORIZONTAL_ALIGNMENT_CENTER)
 	stats.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	stats.custom_minimum_size.y = 48.0
+	stats.custom_minimum_size.y = 58.0
 	stats.text = _build_stats()
 	column.add_child(stats)
 
@@ -86,7 +86,7 @@ func _build_interface() -> void:
 	tip_style.border_color = Color(0.35, 0.85, 1.0, 0.18)
 	tip_style.set_border_width_all(1)
 	tip_style.set_corner_radius_all(12)
-	tip_style.set_content_margin_all(14)
+	tip_style.set_content_margin_all(16)
 	tip_panel.add_theme_stylebox_override("panel", tip_style)
 	var tip_texture := UIStyle.panel_style("panel_small", Color(0.16, 0.16, 0.3, 0.9), 16.0)
 	if tip_texture != null:
@@ -95,14 +95,14 @@ func _build_interface() -> void:
 
 	var tip := _label(
 		"СВАЙП — РАЗРЕЗ   ·   ДВОЙНОЙ ТАП — ГРАВИТАЦИЯ\nПОЛНОСТЬЮ ОФЛАЙН. БЕЗ РЕКЛАМЫ. БЕЗ СЕТИ.",
-		14,
+		18,
 		Color(MUTED, 0.9),
 		HORIZONTAL_ALIGNMENT_CENTER
 	)
-	tip.add_theme_constant_override("line_spacing", 5)
+	tip.add_theme_constant_override("line_spacing", 6)
 	tip_panel.add_child(tip)
 
-	var footer := _label("ВЕРСИЯ 1.0.1  ·  50 ГОЛОВОЛОМОК  ·  GODOT 4.x", 13, Color(MUTED, 0.55), HORIZONTAL_ALIGNMENT_CENTER)
+	var footer := _label("ВЕРСИЯ 1.2  ·  200 ГОЛОВОЛОМОК  ·  GODOT 4.x", 18, Color(MUTED, 0.6), HORIZONTAL_ALIGNMENT_CENTER)
 	column.add_child(footer)
 
 	_refresh_buttons()
@@ -135,9 +135,9 @@ func _build_stats() -> String:
 func _mode_button(text: String, color: Color) -> Button:
 	var button := Button.new()
 	button.text = text
-	button.custom_minimum_size = Vector2(590.0, 82.0)
+	button.custom_minimum_size = Vector2(640.0, 92.0)
 	button.focus_mode = Control.FOCUS_NONE
-	button.add_theme_font_size_override("font_size", 23)
+	button.add_theme_font_size_override("font_size", 26)
 	button.add_theme_color_override("font_color", color.lightened(0.25))
 	button.add_theme_color_override("font_hover_color", Color.WHITE)
 	button.add_theme_color_override("font_pressed_color", Color.WHITE)
@@ -155,11 +155,11 @@ func _button_style(color: Color, fill_alpha: float) -> StyleBoxFlat:
 	style.bg_color = Color(color, fill_alpha)
 	style.border_color = Color(color, 0.58)
 	style.set_border_width_all(2)
-	style.set_corner_radius_all(16)
-	style.content_margin_left = 20.0
-	style.content_margin_right = 20.0
-	style.content_margin_top = 12.0
-	style.content_margin_bottom = 12.0
+	style.set_corner_radius_all(18)
+	style.content_margin_left = 24.0
+	style.content_margin_right = 24.0
+	style.content_margin_top = 14.0
+	style.content_margin_bottom = 14.0
 	style.shadow_color = Color(color, 0.12)
 	style.shadow_size = 10
 	return style
@@ -180,7 +180,7 @@ func _label(text: String, font_size: int, color: Color, align: HorizontalAlignme
 func _separator() -> Control:
 	var line := ColorRect.new()
 	line.color = Color(0.4, 0.9, 1.0, 0.16)
-	line.custom_minimum_size = Vector2(590.0, 1.0)
+	line.custom_minimum_size = Vector2(640.0, 1.0)
 	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return line
 

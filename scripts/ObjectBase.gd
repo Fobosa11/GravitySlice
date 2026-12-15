@@ -114,6 +114,7 @@ func _ready() -> void:
 		_choose_palette()
 		if sprite_name == "":
 			sprite_name = _default_sprite_for_kind()
+		_refresh_min_slice_area()
 
 	_build_visual_nodes()
 	_build_collision()
@@ -231,6 +232,7 @@ func activate_at(spawn_position: Vector2, spawn_velocity: Vector2, spin: float) 
 	_has_sprite = false
 	sprite_name = ""
 	polygon = _make_polygon(kind, body_radius)
+	_refresh_min_slice_area()
 
 	position = spawn_position
 	rotation = randf_range(-PI, PI)
@@ -271,9 +273,18 @@ func configure_initial(config: Dictionary) -> void:
 	elif sprite_name == "":
 		sprite_name = _default_sprite_for_kind()
 	polygon = _make_polygon(kind, body_radius)
+	_refresh_min_slice_area()
 	_build_visual_nodes()
 	_build_collision()
 	apply_sprite()
+
+
+## Минимальная площадь определяется размером исходного объекта, а не
+## глубиной ветки. Поэтому крупный кусок всегда можно резать дальше,
+## даже если соседняя маленькая ветка уже достигла старого лимита глубины.
+func _refresh_min_slice_area() -> void:
+	var area := maxf(1.0, get_slice_area())
+	min_area_to_slice = maxf(90.0, area * 0.045)
 
 
 ## Настройка нового осколка. Вызывается до добавления Fragment в дерево.
@@ -484,7 +495,9 @@ func accepts_slice_at(speed: float) -> bool:
 	if not sliceable or is_melting():
 		return false
 	if is_fragment:
-		if not can_slice_again or slice_depth >= max_slice_depth:
+		# Глубина ветки больше не блокирует крупные куски. Ограничение —
+		# реальная площадь осколка; мелкая пыль не режется.
+		if not can_slice_again:
 			return false
 		if get_slice_area() < min_area_to_slice:
 			return false

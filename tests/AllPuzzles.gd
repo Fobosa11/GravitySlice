@@ -17,19 +17,38 @@ func _check(ok: bool, text: String) -> void:
 
 func _run() -> void:
 	var data := PuzzleData.all()
-	_check(data.size() == 50, "50 головоломок в PuzzleData")
+	var total := PuzzleData.PUZZLE_COUNT
+	_check(data.size() == total, "%d головоломок в PuzzleData" % total)
 	var ids := {}
+	var names := {}
 	for puzzle in data:
 		var id := int(puzzle.get("id", 0))
-		_check(id >= 1 and id <= 50, "id в диапазоне: %d" % id)
+		_check(id >= 1 and id <= total, "id в диапазоне: %d" % id)
 		ids[id] = true
+		names[String(puzzle.get("name", ""))] = true
 		_check(not puzzle.get("objects", []).is_empty(), "есть объекты у #%d" % id)
 		_check(not puzzle.get("targets", []).is_empty(), "есть цели у #%d" % id)
+		_check(float(puzzle.get("time_limit", 0.0)) > 0.0, "таймер у #%d" % id)
+		_check(int(puzzle.get("par", 0)) >= 1, "par у #%d" % id)
 		for target in puzzle.get("targets", []):
 			_check(int(target.get("need", 1)) >= 1, "need >= 1 у #%d" % id)
-	_check(ids.size() == 50, "все id уникальны")
+			var pos: Vector2 = target.get("pos", Vector2.ZERO)
+			var target_radius := float(target.get("radius", 0.0))
+			_check(pos.x >= 0.0 and pos.x <= 1.0 and pos.y >= 0.0 and pos.y <= 1.0,
+				"цель в границах у #%d" % id)
+			_check(target_radius > 0.0 and target_radius < 0.15, "радиус цели у #%d" % id)
+		for object_data in puzzle.get("objects", []):
+			var pos: Vector2 = object_data.get("pos", Vector2.ZERO)
+			_check(pos.x >= 0.0 and pos.x <= 1.0 and pos.y >= 0.0 and pos.y <= 1.0,
+				"объект в границах у #%d" % id)
+			var typ := String(object_data.get("type", ""))
+			_check(typ in ["fruit", "stone", "bomb", "ice", "wood", "star", "glass"],
+				"тип объекта у #%d: %s" % [id, typ])
+	_check(ids.size() == total, "все id уникальны")
+	_check(names.size() == total, "все названия уникальны")
+	_check(PuzzleData.THEMES.size() == 16, "16 тем")
 
-	for id in range(1, 51):
+	for id in range(1, total + 1):
 		Session.start_puzzle(id)
 		var game := preload("res://scenes/Game.tscn").instantiate()
 		get_tree().root.add_child(game)

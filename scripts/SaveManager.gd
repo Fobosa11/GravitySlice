@@ -5,7 +5,8 @@ extends Node
 const SAVE_PATH := "user://progress.cfg"
 const LEGACY_PATH := "user://gravity_slice.cfg"
 const LEVEL_COUNT := 3
-const PUZZLE_COUNT := 50
+const PUZZLE_COUNT := 200
+const SAVE_VERSION := 3
 
 var campaign_best: Dictionary = {}
 var campaign_stars: Dictionary = {}
@@ -13,17 +14,22 @@ var endless_best: int = 0
 var puzzle_best: Dictionary = {}
 var puzzle_stars: Dictionary = {}
 var unlocked_puzzle: int = 1
+var _needs_upgrade: bool = false
 
 
 func _ready() -> void:
 	_load_data()
 	_ensure_defaults()
+	if _needs_upgrade:
+		_save_data()
 
 
 ## Перечитать прогресс с диска (например, после смены сцены или в тестах).
 func reload_from_disk() -> void:
 	_load_data()
 	_ensure_defaults()
+	if _needs_upgrade:
+		_save_data()
 
 
 func _ensure_defaults() -> void:
@@ -42,6 +48,7 @@ func _ensure_defaults() -> void:
 
 
 func _load_data() -> void:
+	_needs_upgrade = false
 	var cfg := ConfigFile.new()
 	var err := cfg.load(SAVE_PATH)
 	var migrated := false
@@ -51,6 +58,9 @@ func _load_data() -> void:
 		migrated = err == OK
 	if err != OK:
 		return
+
+	var saved_version := int(cfg.get_value("meta", "version", 1))
+	_needs_upgrade = migrated or saved_version < SAVE_VERSION
 
 	endless_best = int(cfg.get_value("records", "endless_best", 0))
 	unlocked_puzzle = int(cfg.get_value("progress", "unlocked_puzzle", 1))
@@ -64,13 +74,10 @@ func _load_data() -> void:
 		if puzzle_stars[i] <= 0 and puzzle_best[i] > 0:
 			puzzle_stars[i] = 1
 
-	if migrated:
-		_save_data()
-
 
 func _save_data() -> void:
 	var cfg := ConfigFile.new()
-	cfg.set_value("meta", "version", 2)
+	cfg.set_value("meta", "version", SAVE_VERSION)
 	cfg.set_value("records", "endless_best", endless_best)
 	cfg.set_value("progress", "unlocked_puzzle", unlocked_puzzle)
 	for i in range(1, LEVEL_COUNT + 1):

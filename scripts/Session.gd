@@ -8,7 +8,7 @@ enum Mode {
 	PUZZLE, ## Головоломка: осколки должны попасть в цели.
 }
 
-const PUZZLE_COUNT := 50
+const PUZZLE_COUNT := 200
 
 var mode: Mode = Mode.CAMPAIGN
 var level: int = 1

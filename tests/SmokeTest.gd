@@ -124,9 +124,24 @@ func _run() -> void:
 			var third := _find_fragment(get_tree().get_nodes_in_group("fragments"), 3)
 			_check(third != null, "появился slice_depth = 3")
 			if third != null:
-				_check(not third.can_slice_again, "на max_slice_depth резка запрещена")
-				third.min_area_to_slice = 999999.0
-				_check(not third.accepts_slice_at(2000.0), "min_area_to_slice блокирует резку")
+				_check(third.can_slice_again, "крупный осколок можно резать после depth = 3")
+				var natural_min := third.min_area_to_slice
+				third.min_area_to_slice = third.get_slice_area() * 1.2
+				_check(not third.accepts_slice_at(2000.0), "маленькая площадь блокирует резку")
+				third.min_area_to_slice = third.get_slice_area() * 0.8
+				_check(third.accepts_slice_at(2000.0), "крупная площадь разрешает резку")
+				third.min_area_to_slice = natural_min
+				var before_fourth := get_tree().get_nodes_in_group("fragments").size()
+				slice.call("_attempt_cut", third,
+					third.global_position + Vector2(-45.0, -12.0),
+					third.global_position + Vector2(45.0, 12.0),
+					Vector2(0.95, 0.3), 1200.0)
+				await get_tree().process_frame
+				await get_tree().process_frame
+				_check(get_tree().get_nodes_in_group("fragments").size() > before_fourth,
+					"крупный кусок режется глубже старого лимита")
+				_check(_find_fragment(get_tree().get_nodes_in_group("fragments"), 4) != null,
+					"появился slice_depth = 4")
 
 	print("=== OTHER OBJECT TYPES ===")
 	var stone_score: int = game.get("_score")
@@ -276,20 +291,39 @@ func _run() -> void:
 	_check(SaveManager.get_puzzle_stars(7) == 3, "звёзды читаются после перезапуска")
 	_check(SaveManager.is_puzzle_unlocked(8), "открытый уровень сохраняется после перезапуска")
 
+	print("=== SAVE MIGRATION 50 → 200 ===")
+	# Имитируем файл старой версии: пройдены 1–50, открыт 50-й.
+	var old_cfg := ConfigFile.new()
+	old_cfg.set_value("meta", "version", 2)
+	old_cfg.set_value("progress", "unlocked_puzzle", 50)
+	for i in range(1, 51):
+		old_cfg.set_value("puzzle", "best_%d" % i, 100 + i)
+		old_cfg.set_value("puzzle", "stars_%d" % i, 1 + i % 3)
+	_check(old_cfg.save(_save_path) == OK, "создан старый progress.cfg")
+	SaveManager.reload_from_disk()
+	_check(SaveManager.get_puzzle_stars(1) == 2, "старые звёзды не потеряны")
+	_check(SaveManager.get_puzzle_stars(50) == 3, "звёзды 50-го уровня сохранены")
+	_check(SaveManager.get_puzzle_stars(200) == 0, "новые 150 уровней начинаются с нуля")
+	_check(SaveManager.is_puzzle_unlocked(51), "после 50 уровней открыт 51-й")
+	var upgraded := ConfigFile.new()
+	_check(upgraded.load(_save_path) == OK, "обновлённый progress.cfg читается")
+	_check(int(upgraded.get_value("meta", "version", 0)) == SaveManager.SAVE_VERSION,
+		"схема сохранения обновлена")
+
 	print("=== LEVEL SELECT UI ===")
 	var select := preload("res://scenes/LevelSelect.tscn").instantiate()
 	get_tree().root.add_child(select)
 	await get_tree().process_frame
 	await get_tree().process_frame
-	_check(_count_buttons(select) >= 50, "сетка выбора содержит 50 уровней")
+	_check(_count_buttons(select) >= PuzzleData.PUZZLE_COUNT, "сетка выбора содержит 200 уровней")
 	var cards := _find_level_cards(select)
-	_check(cards.size() == 50, "ровно 50 карточек уровней")
+	_check(cards.size() == PuzzleData.PUZZLE_COUNT, "ровно 200 карточек уровней")
 	var wrong_size := 0
 	for card_node in cards:
 		var card := card_node as LevelCard
 		if card.custom_minimum_size != LevelCard.CARD_SIZE:
 			wrong_size += 1
-	_check(wrong_size == 0, "все карточки имеют единый размер 110×110")
+	_check(wrong_size == 0, "все карточки имеют единый увеличенный размер")
 	select.queue_free()
 	await get_tree().process_frame
 

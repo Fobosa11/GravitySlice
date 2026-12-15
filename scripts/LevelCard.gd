@@ -1,9 +1,9 @@
 class_name LevelCard
 extends Button
-## Единая карточка уровня 110×110: число, звёзды или замок, неоновая рамка.
+## Единая карточка уровня 118×118: число, звёзды или замок, неоновая рамка.
 ## Использует node_empty / node_current / node_done_cyan / node_locked из ui_sheet.
 
-const CARD_SIZE := Vector2(110.0, 110.0)
+const CARD_SIZE := Vector2(118.0, 118.0)
 const CYAN := Color("4ff0ff")
 const PINK := Color("ff4fd8")
 const GOLD := Color("ffd93d")
@@ -61,20 +61,20 @@ func _build_card() -> void:
 	_number_label.text = "%02d" % level_id
 	_number_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_number_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_number_label.position = Vector2(0.0, 7.0)
-	_number_label.size = Vector2(CARD_SIZE.x, 44.0)
-	_number_label.add_theme_font_size_override("font_size", 30)
+	_number_label.position = Vector2(0.0, 6.0)
+	_number_label.size = Vector2(CARD_SIZE.x, 50.0)
+	_number_label.add_theme_font_size_override("font_size", 34)
 	_number_label.add_theme_color_override("font_outline_color", Color("070711"))
-	_number_label.add_theme_constant_override("outline_size", 6)
+	_number_label.add_theme_constant_override("outline_size", 7)
 	_number_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_number_label)
 
 	_stars_row = HBoxContainer.new()
 	_stars_row.name = "Stars"
 	_stars_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	_stars_row.position = Vector2(0.0, 65.0)
-	_stars_row.size = Vector2(CARD_SIZE.x, 24.0)
-	_stars_row.add_theme_constant_override("separation", 3)
+	_stars_row.position = Vector2(0.0, 70.0)
+	_stars_row.size = Vector2(CARD_SIZE.x, 26.0)
+	_stars_row.add_theme_constant_override("separation", 4)
 	_stars_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_stars_row)
 
@@ -82,8 +82,8 @@ func _build_card() -> void:
 	_lock_icon.name = "Lock"
 	_lock_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_lock_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_lock_icon.position = Vector2(42.0, 63.0)
-	_lock_icon.size = Vector2(26.0, 26.0)
+	_lock_icon.position = Vector2(44.0, 67.0)
+	_lock_icon.size = Vector2(30.0, 30.0)
 	_lock_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_lock_icon.modulate = Color(0.62, 0.62, 0.82, 0.8)
 	add_child(_lock_icon)
@@ -95,7 +95,7 @@ func _build_card() -> void:
 	_frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_frame_style = StyleBoxFlat.new()
 	_frame_style.bg_color = Color.TRANSPARENT
-	_frame_style.set_corner_radius_all(15)
+	_frame_style.set_corner_radius_all(16)
 	_frame.add_theme_stylebox_override("panel", _frame_style)
 	add_child(_frame)
 
@@ -128,7 +128,7 @@ func _refresh() -> void:
 		_lock_icon.visible = false
 		for i in range(3):
 			var star := TextureRect.new()
-			star.custom_minimum_size = Vector2(17.0, 17.0)
+			star.custom_minimum_size = Vector2(20.0, 20.0)
 			star.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			star.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			star.mouse_filter = Control.MOUSE_FILTER_IGNORE

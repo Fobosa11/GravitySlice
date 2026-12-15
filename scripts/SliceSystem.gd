@@ -302,7 +302,11 @@ func _attempt_cut(
 		return
 
 	var child_depth := object.slice_depth + 1 if object.is_fragment else 1
-	var can_again := child_depth < object.max_slice_depth
+	var melt_time := object.melt_after if object.is_fragment else object.get_children_melt_time()
+	# Резать можно, пока кусок достаточно большой. Старый лимит глубины
+	# оставлял крупные куски «замороженными» в то время как мелкие из
+	# другой ветки ещё резались.
+	var can_again := melt_time <= 0.0
 	var is_dust := not can_again
 	var desired_count := 2
 	if not object.is_fragment:
@@ -317,7 +321,6 @@ func _attempt_cut(
 	var inherited_velocity := object.linear_velocity
 	var inherited_spin := object.angular_velocity
 	var source_mass := object.mass
-	var melt_time := object.melt_after if object.is_fragment else object.get_children_melt_time()
 	var total_area := maxf(1.0, PolygonCutter.polygon_area(global_polygon))
 	var real_count := 0
 

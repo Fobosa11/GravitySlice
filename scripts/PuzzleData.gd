@@ -3,7 +3,7 @@ extends RefCounted
 ## Данные 50 головоломок. Координаты нормализованы: 0..1 по ширине/высоте поля.
 ## Такой формат позволяет менять разрешение без пересчёта всех уровней.
 
-const PUZZLE_COUNT := 50
+const PUZZLE_COUNT := 200
 
 const THEMES := [
 	{"id": 1, "title": "БАЗОВОЕ РАЗДВОЕНИЕ", "range": "01–08"},
@@ -12,6 +12,16 @@ const THEMES := [
 	{"id": 4, "title": "ГРАВИТАЦИЯ", "range": "25–32"},
 	{"id": 5, "title": "СЛОЖНЫЕ ФОРМЫ", "range": "33–40"},
 	{"id": 6, "title": "МАСТЕРСТВО", "range": "41–50"},
+	{"id": 7, "title": "ФРУКТОВЫЙ КОНВЕЙЕР", "range": "51–65"},
+	{"id": 8, "title": "КАМЕННЫЙ САД", "range": "66–80"},
+	{"id": 9, "title": "ЗЕРКАЛЬНАЯ ГРАВИТАЦИЯ", "range": "81–95"},
+	{"id": 10, "title": "ПОРТАЛЫ", "range": "96–110"},
+	{"id": 11, "title": "ЛИПКАЯ ЗОНА", "range": "111–125"},
+	{"id": 12, "title": "ЛЕДЯНАЯ ЛАБОРАТОРИЯ", "range": "126–140"},
+	{"id": 13, "title": "ЗВЕЗДОПАД", "range": "141–155"},
+	{"id": 14, "title": "ТОЧНЫЙ РАСЧЕТ", "range": "156–170"},
+	{"id": 15, "title": "ХАОС", "range": "171–185"},
+	{"id": 16, "title": "ИСПЫТАНИЕ", "range": "186–200"},
 ]
 
 
@@ -23,6 +33,7 @@ static func all() -> Array:
 	result.append_array(_theme_4())
 	result.append_array(_theme_5())
 	result.append_array(_theme_6())
+	result.append_array(_extra_themes())
 	return result
 
 
@@ -446,3 +457,283 @@ static func _theme_6() -> Array:
 			 _t(0.30, 0.72, 0.042), _t(0.70, 0.72, 0.042)],
 			"down", 0.0, 90.0, 9),
 	]
+
+
+# ─── Темы 7–16. Ещё 150 головоломок ────────────────────────────────────────
+# Уровни строятся детерминированно: одинаковый id всегда даёт тот же набор
+# объектов и целей. Это позволяет безопасно проверять все 200 уровней тестом
+# и при этом получать разные раскладки, гравитацию и препятствия.
+
+const EXTRA_PREFIX := {
+	7: "КОНВЕЙЕР",
+	8: "ГРАНИТ",
+	9: "ЗЕРКАЛО",
+	10: "ПОРТАЛ",
+	11: "ЛИПУЧКА",
+	12: "ЛЕДНИК",
+	13: "ЗВЕЗДОПАД",
+	14: "РАСЧЕТ",
+	15: "ХАОС",
+	16: "ИСПЫТАНИЕ",
+}
+
+
+static func _extra_themes() -> Array:
+	var result: Array = []
+	for theme_id in range(7, 17):
+		var start_id := 51 + (theme_id - 7) * 15
+		for index in range(15):
+			result.append(_generated_puzzle(theme_id, start_id + index, index))
+	return result
+
+
+static func _generated_puzzle(theme_id: int, id: int, index: int) -> Dictionary:
+	var prefix := String(EXTRA_PREFIX.get(theme_id, "СЕРИЯ"))
+	var name := "%s %02d" % [prefix, index + 1]
+	var objects: Array = []
+	var targets: Array = []
+	var gravity := "down"
+	var switch_every := 0.0
+	var time_limit := 60.0
+	var par := 3
+	var extra: Dictionary = {}
+	var hint := ""
+	var radius := 0.050 + float((index + theme_id) % 3) * 0.003
+
+	match theme_id:
+		7:
+			var fruit_count := 2 + index % 3
+			var target_count := 4 + index % 6
+			objects = _objects_of("fruit", fruit_count, "down", 0.88, 2 + index % 2, index)
+			targets = _target_grid(target_count, "down", radius, index)
+			time_limit = 54.0 + float(index) * 2.0
+			par = maxi(1, target_count - fruit_count)
+			hint = "Разрежь %d фрукта и заполни %d целей. Осколки можно резать повторно." % [fruit_count, target_count]
+		8:
+			var stone_count := 1 + index % 2
+			var fruit_count := 1 + index % 2
+			var target_count := 4 + index % 5
+			var positions := _object_positions(stone_count + fruit_count, "down", index + 2)
+			for i in range(stone_count):
+				var p: Vector2 = positions[i]
+				objects.append(_o("stone", p.x, p.y, 1.18 + float(i % 2) * 0.08, 2, {"fragments": 4}))
+			for i in range(fruit_count):
+				var p: Vector2 = positions[stone_count + i]
+				objects.append(_o("fruit", p.x, p.y, 0.90, 2))
+			targets = _target_grid(target_count, "down", radius, index + 5)
+			time_limit = 65.0 + float(index) * 2.0
+			par = maxi(2, target_count - 2)
+			hint = "Камень режется только быстрым свайпом. Разбей %d камня и фрукт, чтобы закрыть %d целей." % [stone_count, target_count]
+		9:
+			var directions := ["left", "right", "up", "down"]
+			gravity = String(directions[index % 4])
+			var fruit_count := 1 + index % 2
+			var target_count := 2 + index % 5
+			objects = _objects_of("fruit", fruit_count, gravity, 0.94, 2, index + 7)
+			targets = _target_grid(target_count, gravity, radius, index + 9, 0.14, 0.86)
+			time_limit = 58.0 + float(index)
+			par = maxi(1, target_count - fruit_count)
+			hint = "Гравитация направлена в %s. Рассчитай разрез под это направление." % _gravity_word(gravity)
+		10:
+			var fruit_count := 1 + index % 2
+			var target_count := 2 + index % 5
+			objects = _objects_of("fruit", fruit_count, "down", 0.92, 2 + index % 2, index + 11)
+			targets = _target_grid(target_count, "down", radius, index + 13)
+			var portal_y := 0.48 + float(index % 3) * 0.05
+			extra = {
+				"portals": [{
+					"a": Vector2(0.28, portal_y),
+					"b": Vector2(0.72, portal_y + 0.04),
+					"radius": 0.055,
+				}],
+			}
+			time_limit = 60.0 + float(index)
+			par = maxi(1, target_count - fruit_count)
+			hint = "Осколки проходят через пару порталов. Используй перенос, чтобы достать %d целей." % target_count
+		11:
+			var fruit_count := 2 + index % 2
+			var target_count := 3 + index % 5
+			objects = _objects_of("fruit", fruit_count, "down", 0.90, 2, index + 17)
+			targets = _target_grid(target_count, "down", radius, index + 19)
+			var sticky_y := 0.56 + float(index % 3) * 0.04
+			extra = {
+				"sticky": [
+					Rect2(0.02, sticky_y, 0.17, 0.028),
+					Rect2(0.81, sticky_y + 0.03, 0.17, 0.028),
+				],
+			}
+			time_limit = 65.0 + float(index)
+			par = maxi(1, target_count - fruit_count)
+			hint = "По бокам липкие полосы. Веди осколки через центр и заполни %d целей." % target_count
+		12:
+			var ice_count := 1 + index % 2
+			var fruit_count := 2
+			var target_count := 3 + index % 5
+			var positions := _object_positions(ice_count + fruit_count, "down", index + 23)
+			for i in range(ice_count):
+				var p: Vector2 = positions[i]
+				objects.append(_o("ice", p.x, p.y, 1.02, 2, {"melt": 2.0}))
+			for i in range(fruit_count):
+				var p: Vector2 = positions[ice_count + i]
+				objects.append(_o("fruit", p.x, p.y, 0.88, 2))
+			targets = _target_grid(target_count, "down", radius, index + 25)
+			time_limit = 55.0 + float(index)
+			par = maxi(2, target_count - 2)
+			hint = "Лёд тает через две секунды. Разбей его и фрукты, пока %d целей свободны." % target_count
+		13:
+			var star_count := 2 + index % 3
+			var target_count := 3 + index % 6
+			objects = _objects_of("star", star_count, "down", 0.82, 2, index + 29)
+			targets = _target_grid(target_count, "down", radius, index + 31)
+			time_limit = 58.0 + float(index)
+			par = maxi(1, target_count - star_count)
+			hint = "Звёзды дают по два осколка. Собери %d искр в цели и не спеши." % target_count
+		14:
+			var fruit_count := 1 + index % 2
+			var target_count := 2 + index % 4
+			objects = _objects_of("fruit", fruit_count, "down", 0.88, 3, index + 37)
+			targets = _target_grid(target_count, "down", 0.045, index + 41, 0.27, 0.73)
+			extra = {
+				"walls": [
+					Rect2(0.02, 0.55, 0.22, 0.028),
+					Rect2(0.76, 0.55, 0.22, 0.028),
+				],
+			}
+			time_limit = 45.0 + float(index) * 2.0
+			par = maxi(1, target_count - fruit_count)
+			hint = "Узкий центральный проход. Разрежь фрукт так, чтобы осколки прошли к %d целям." % target_count
+		15:
+			var fruit_count := 2 + index % 2
+			var target_count := 4 + index % 5
+			objects = _objects_of("fruit", fruit_count, "down", 0.90, 2, index + 43)
+			targets = _target_grid(target_count, "down", radius, index + 47)
+			var bomb_y := 0.45 + float(index % 3) * 0.04
+			objects.append(_o("bomb", 0.17, bomb_y, 0.82, 1))
+			if index % 2 == 1:
+				objects.append(_o("bomb", 0.83, bomb_y + 0.05, 0.82, 1))
+			extra = {"allow_flip": true}
+			time_limit = 70.0 + float(index)
+			par = maxi(1, target_count - fruit_count)
+			hint = "Бомбы и %d целей. Двойной тап меняет гравитацию, но не задевай красные тела." % target_count
+		16:
+			var types := ["fruit", "stone", "wood", "glass", "ice"]
+			var object_count := 3 + index % 2
+			var positions := _object_positions(object_count, "down", index + 53)
+			for i in range(object_count):
+				var typ := String(types[(index + i) % types.size()])
+				var p: Vector2 = positions[i]
+				var object_extra: Dictionary = {}
+				if typ == "stone":
+					object_extra = {"fragments": 4}
+				elif typ == "glass":
+					object_extra = {"fragments": 6}
+				elif typ == "wood":
+					object_extra = {"required": 2}
+				elif typ == "ice":
+					object_extra = {"melt": 2.0}
+				objects.append(_o(typ, p.x, p.y, 0.96 + float(i % 2) * 0.08, 3, object_extra))
+			var target_count := 5 + index % 5
+			targets = _target_grid(target_count, "down", radius, index + 59)
+			time_limit = 80.0 + float(index) * 2.0
+			par = maxi(2, target_count - 2)
+			hint = "Смешанный набор материалов. Используй свойства каждого и закрой %d целей." % target_count
+
+	return _p(id, theme_id, name, hint, objects, targets, gravity, switch_every, time_limit, par, extra)
+
+
+static func _objects_of(
+	type_name: String,
+	count: int,
+	gravity: String,
+	base_size: float,
+	slices: int,
+	seed: int,
+	extra: Dictionary = {}
+) -> Array:
+	var result: Array = []
+	var positions := _object_positions(count, gravity, seed)
+	for i in range(count):
+		var p: Vector2 = positions[i]
+		var size := base_size + float(i % 2) * 0.06
+		result.append(_o(type_name, p.x, p.y, size, slices, extra.duplicate(true)))
+	return result
+
+
+static func _object_positions(count: int, gravity: String, seed: int) -> Array:
+	var result: Array = []
+	var jitter := sin(float(seed) * 0.9) * 0.006
+	if gravity == "left" or gravity == "right":
+		var ys := _spread_values(count, 0.23, 0.56)
+		for i in range(count):
+			var x := 0.74 - float(i % 2) * 0.08
+			if gravity == "right":
+				x = 0.26 + float(i % 2) * 0.08
+			result.append(Vector2(x, ys[i] + jitter))
+	else:
+		var xs := _spread_values(count, 0.22, 0.78)
+		var base_y := 0.24 if gravity != "up" else 0.70
+		for i in range(count):
+			var y := base_y + float(i % 2) * 0.07 + jitter
+			result.append(Vector2(xs[i] - jitter, y))
+	return result
+
+
+static func _target_grid(
+	count: int,
+	gravity: String,
+	radius: float,
+	seed: int,
+	x_min: float = 0.13,
+	x_max: float = 0.87
+) -> Array:
+	var result: Array = []
+	if count <= 0:
+		return result
+	var jitter_x := sin(float(seed) * 1.7) * 0.004
+	var jitter_y := cos(float(seed) * 1.3) * 0.003
+	if gravity == "left" or gravity == "right":
+		var cols := 2 if count > 5 else 1
+		var rows := ceili(float(count) / float(cols))
+		var ys := _spread_values(rows, 0.22, 0.86)
+		for i in range(count):
+			var col := i % cols
+			var row := i / cols
+			var x := 0.11 + float(col) * 0.11
+			if gravity == "right":
+				x = 0.89 - float(col) * 0.11
+			result.append(_t(x + jitter_x, ys[row] + jitter_y, radius))
+	else:
+		var rows := ceili(float(count) / 5.0)
+		var base_y := 0.80
+		if gravity == "up":
+			base_y = 0.17
+		for i in range(count):
+			var row := i / 5
+			var col := i % 5
+			var row_count := mini(5, count - row * 5)
+			var xs := _spread_values(row_count, x_min, x_max)
+			result.append(_t(xs[col] + jitter_x, base_y + float(row) * 0.10 + jitter_y, radius))
+	return result
+
+
+static func _spread_values(count: int, start: float, finish: float) -> Array:
+	var result: Array = []
+	if count <= 0:
+		return result
+	if count == 1:
+		result.append((start + finish) * 0.5)
+		return result
+	for i in range(count):
+		result.append(start + (finish - start) * float(i) / float(count - 1))
+	return result
+
+
+static func _gravity_word(direction: String) -> String:
+	match direction:
+		"left":
+			return "влево"
+		"right":
+			return "вправо"
+		"up":
+			return "вверх"
+	return "вниз"

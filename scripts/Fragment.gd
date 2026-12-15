@@ -8,5 +8,5 @@ extends ObjectBase
 func _init() -> void:
 	is_fragment = true
 	can_slice_again = true
-	max_slice_depth = 3
-	min_area_to_slice = 55.0
+	max_slice_depth = 12
+	min_area_to_slice = 90.0
