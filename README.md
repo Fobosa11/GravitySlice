@@ -14,6 +14,13 @@
 ![Игровое поле](docs/gameplay.png)
 ![Экран результата](docs/result.png)
 
+## Скачать
+
+- GitHub: [Fobosa11/GravitySlice](https://github.com/Fobosa11/GravitySlice)
+- Релиз: [Грави-Режь v1.0.0](https://github.com/Fobosa11/GravitySlice/releases/tag/v1.0.0)
+- Android APK: [GravitySlice-1.0.0-debug.apk](https://github.com/Fobosa11/GravitySlice/releases/download/v1.0.0/GravitySlice-1.0.0-debug.apk)
+  (33 197 243 байта, SHA-256 `C78EE548CDB00CE68E26139CBFB6808D488C1053ACA0213A436C393BE71FBBA6`)
+
 ## Запуск
 
 Нужен **Godot 4.3+**; проект проверен на **Godot 4.7.2 stable**.
@@ -248,7 +255,8 @@ GravitySlice/
 │   ├── gameplay.png
 │   ├── puzzle.png
 │   ├── result.png
-│   └── release-v0.9.0.md
+│   ├── release-v0.9.0.md
+│   └── release-v1.0.0.md
 ├── scenes/
 │   ├── Main.tscn
 │   ├── Game.tscn
@@ -322,8 +330,8 @@ godot --headless --path . --export-debug "Android" "build/GravitySlice-1.0.0-deb
 `C78EE548CDB00CE68E26139CBFB6808D488C1053ACA0213A436C393BE71FBBA6`.
 APK подписан debug-ключом, архитектура `arm64-v8a`, `minSdk 24`, без интернет-разрешения.
 
-Старый релиз `v0.9.0` в GitHub Releases относится к предыдущей версии прототипа.
-Новый APK 1.0.0 собирается из текущего исходника тем же пресетом.
+Релиз **v1.0.0** опубликован в GitHub Releases вместе с этим APK.
+Предыдущий релиз `v0.9.0` оставлен как история раннего прототипа.
 
 ## Оптимизация и ограничения
 
