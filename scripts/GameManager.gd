@@ -6,7 +6,7 @@ extends Node2D
 const WORLD_BOUNDS := Rect2(0.0, 0.0, 720.0, 1280.0)
 const MAX_ACTIVE_OBJECTS := 12
 const MAIN_SCENE := "res://scenes/Main.tscn"
-const PUZZLE_SELECT_SCENE := "res://scenes/PuzzleSelect.tscn"
+const PUZZLE_SELECT_SCENE := "res://scenes/LevelSelect.tscn"
 
 var TYPE_SCENES := {
 	"fruit": preload("res://scenes/Objects/Fruit.tscn"),
@@ -16,6 +16,8 @@ var TYPE_SCENES := {
 	"wood": preload("res://scenes/Objects/Wood.tscn"),
 	"star": preload("res://scenes/Objects/Star.tscn"),
 	"glass": preload("res://scenes/Objects/Glass.tscn"),
+	"composite": preload("res://scenes/Objects/Composite.tscn"),
+	"frozen_fruit": preload("res://scenes/Objects/FrozenFruit.tscn"),
 }
 
 var LEVELS := [

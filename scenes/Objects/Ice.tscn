@@ -12,3 +12,4 @@ slices_required = 1
 sliceable = true
 min_slice_speed = 0.0
 target_fragments = 2
+config_type = "ice"

@@ -15,3 +15,4 @@ target_fragments = 6
 can_slice_again = true
 max_slice_depth = 1
 min_area_to_slice = 50.0
+config_type = "glass"

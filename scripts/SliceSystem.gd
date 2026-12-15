@@ -9,6 +9,8 @@ signal cut_blocked(point: Vector2)
 signal impact_feedback(strength: float)
 
 const FRAGMENT_SCENE := preload("res://scenes/Fragment.tscn")
+const FRUIT_SCENE := preload("res://scenes/Objects/Fruit.tscn")
+const STONE_SCENE := preload("res://scenes/Objects/Stone.tscn")
 const MAX_FRAGMENTS := 80
 const MAX_TRAIL_POINTS := 72
 const MIN_POINT_DISTANCE := 3.5
@@ -33,6 +35,7 @@ var _trail_glow: Line2D
 var _trail_alpha: float = 0.0
 var _effects: Node2D
 var _fragments_root: Node2D
+var _objects_root: Node2D
 var _gravity: Node
 var _hitstop_active: bool = false
 
@@ -40,6 +43,7 @@ var _hitstop_active: bool = false
 func _ready() -> void:
 	z_index = 30
 	_fragments_root = get_parent().get_node_or_null("Fragments")
+	_objects_root = get_parent().get_node_or_null("Objects")
 	_effects = get_parent().get_node_or_null("Effects")
 	_gravity = get_parent().get_node_or_null("Gravity")
 	_create_trail()
@@ -232,12 +236,17 @@ func _process_segment(a: Vector2, b: Vector2, speed: float) -> void:
 			continue
 
 		var global_polygon := object.get_global_polygon()
-		if not _segment_hits_polygon(a, b, global_polygon):
-			continue
-
 		var swipe_direction := (b - a).normalized()
 		if swipe_direction.length_squared() < 0.01:
 			swipe_direction = Vector2.RIGHT
+
+		# Бомба «тикает» и дрожит уже при приближении свайпа.
+		if object.kind == ObjectBase.Kind.BOMB:
+			if _distance_to_segment(object.global_position, a, b) <= object.body_radius + 46.0:
+				object.alert_near_swipe()
+
+		if not _segment_hits_polygon(a, b, global_polygon):
+			continue
 
 		# Прилипший к липкой стене осколок не режется, а отрывается свайпом.
 		if object.stuck:
@@ -287,13 +296,25 @@ func _attempt_cut(
 	if not is_instance_valid(object) or object.is_retiring:
 		return
 
-	# Дерево требует нескольких разрезов: сначала трещины, затем распад.
-	if not object.is_fragment and object.slices_taken + 1 < object.slices_required:
-		object.add_crack(a, b, swipe_direction, speed)
-		_spawn_sparks(_cut_center(object, a, b), object.get_accent_color(), 12)
-		object_partially_sliced.emit(object, _cut_center(object, a, b))
-		impact_feedback.emit(0.35)
-		return
+	var stage_split := false
+	var stage_behavior := ""
+
+	# Исходный объект сначала проходит стадии: трещина → распад.
+	if not object.is_fragment and object.is_multi_stage:
+		stage_behavior = object.get_stage_behavior()
+		var impulse_strength := clampf(85.0 + speed * 0.07, 95.0, 260.0)
+		object.on_slice(swipe_direction * impulse_strength)
+		if not object.should_split_now():
+			object.add_stage_crack(a, b)
+			_spawn_stage_advance_feedback(object)
+			object_partially_sliced.emit(object, _cut_center(object, a, b))
+			impact_feedback.emit(0.45)
+			_hitstop(0.03)
+			return
+		if stage_behavior == "composite":
+			_split_composite(object, swipe_direction, speed)
+			return
+		stage_split = true
 
 	var global_polygon := object.get_global_polygon()
 	var halves := PolygonCutter.split_polygon(global_polygon, a, b)
@@ -302,12 +323,16 @@ func _attempt_cut(
 		return
 
 	var child_depth := object.slice_depth + 1 if object.is_fragment else 1
-	var can_again := child_depth < object.max_slice_depth
-	var is_dust := not can_again
 	var desired_count := 2
-	if not object.is_fragment:
+	var melt_time := object.melt_after if object.is_fragment else object.get_children_melt_time()
+	if stage_split:
+		desired_count = clampi(object.get_stage_piece_count(), 2, 10)
+		melt_time = object.get_stage_piece_melt()
+	elif not object.is_fragment:
 		desired_count = clampi(object.target_fragments, 2, 10)
 
+	var can_again := child_depth < object.max_slice_depth and melt_time <= 0.0
+	var is_dust := not can_again and melt_time <= 0.0
 	var pieces := halves
 	if desired_count > 2:
 		pieces = _fracture_to_count(halves, desired_count, object.body_radius)
@@ -317,7 +342,6 @@ func _attempt_cut(
 	var inherited_velocity := object.linear_velocity
 	var inherited_spin := object.angular_velocity
 	var source_mass := object.mass
-	var melt_time := object.melt_after if object.is_fragment else object.get_children_melt_time()
 	var total_area := maxf(1.0, PolygonCutter.polygon_area(global_polygon))
 	var real_count := 0
 
@@ -347,23 +371,111 @@ func _attempt_cut(
 		)
 		real_count += 1
 
-	if object.kind == ObjectBase.Kind.STAR:
-		_spawn_confetti(object.global_position)
-	elif object.kind == ObjectBase.Kind.ICE:
-		_spawn_ice(_cut_center(object, a, b), accent)
-	else:
-		_spawn_juice(object.global_position, accent, 18)
-
-	# Вспышка варианта "*_cut" из objects_sheet, если нарезка выполнена.
-	if not object.is_fragment:
-		var cut_sprite := object.get_cut_sprite_name()
-		if cut_sprite != "" and _effects and _effects.has_method("sprite_burst"):
-			_effects.call("sprite_burst", "objects", cut_sprite, object.global_position, object.body_radius * 2.6, 0.16)
+	_spawn_split_feedback(object, a, b, stage_split)
 
 	object_sliced.emit(object, real_count, speed)
 	impact_feedback.emit(1.0)
 	_hitstop(0.05)
 	object.retire()
+
+
+## Специальный распад композита: фруктовая и каменная сущности.
+func _split_composite(object: ObjectBase, swipe_direction: Vector2, speed: float) -> void:
+	var normal := Vector2(-swipe_direction.y, swipe_direction.x)
+	var inherited_velocity := object.linear_velocity
+	var inherited_spin := object.angular_velocity
+	var configs := [
+		{"scene": FRUIT_SCENE, "side": 1.0, "slices": 3},
+		{"scene": STONE_SCENE, "side": -1.0, "slices": 2},
+	]
+	for item in configs:
+		var scene: PackedScene = item["scene"]
+		var node := ObjectPool.acquire(scene, scene.resource_path)
+		if not node is ObjectBase:
+			if node != null:
+				node.queue_free()
+			continue
+		var part := node as ObjectBase
+		_objects_root.add_child(part)
+		var direction := normal * float(item["side"])
+		var part_velocity := inherited_velocity + direction * clampf(90.0 + speed * 0.08, 100.0, 300.0)
+		part.activate_at(object.global_position + direction * 22.0, part_velocity, inherited_spin + float(item["side"]) * 1.6)
+		part.configure_initial({
+			"size": 0.72,
+			"slices": int(item["slices"]),
+			"shape": "",
+			"frozen": false,
+		})
+		part.freeze = false
+
+	_sprite_burst("composite_cracked", object.global_position, object.body_radius * 2.8, 0.24)
+	_spawn_juice(object.global_position, Color("ff8b3d"), 18)
+	_spawn_sparks(object.global_position, Color("9bb0d0"), 12)
+	object_sliced.emit(object, 2, speed)
+	impact_feedback.emit(1.2)
+	_hitstop(0.05)
+	object.retire()
+
+
+func _spawn_stage_advance_feedback(object: ObjectBase) -> void:
+	var stage_texture := object.get_stage_texture_name()
+	if stage_texture != "":
+		_sprite_burst(stage_texture, object.global_position, object.body_radius * 2.5, 0.22)
+	match object.kind:
+		ObjectBase.Kind.ICE:
+			_spawn_ice(object.global_position, object.get_accent_color())
+		ObjectBase.Kind.STONE:
+			_spawn_sparks(object.global_position, Color("9bb0d0"), 16)
+		ObjectBase.Kind.WOOD:
+			_spawn_sparks(object.global_position, Color("d18a4b"), 16)
+		ObjectBase.Kind.GLASS:
+			_spawn_sparks(object.global_position, Color("a9f7ff"), 14)
+		_:
+			if object.config_type == "frozen_fruit":
+				_spawn_ice(object.global_position, Color("a9f7ff"))
+			else:
+				_spawn_juice(object.global_position, object.get_accent_color(), 12)
+
+
+func _spawn_split_feedback(object: ObjectBase, a: Vector2, b: Vector2, stage_split: bool) -> void:
+	var accent := object.get_accent_color()
+	if stage_split:
+		var stage_texture := object.get_stage_texture_name()
+		if stage_texture != "":
+			_sprite_burst(stage_texture, object.global_position, object.body_radius * 2.7, 0.2)
+	if object.kind == ObjectBase.Kind.STAR:
+		_spawn_confetti(object.global_position)
+	elif object.kind == ObjectBase.Kind.ICE:
+		_spawn_ice(_cut_center(object, a, b), accent)
+		_sprite_burst("ice_particles", object.global_position, object.body_radius * 2.8, 0.3)
+	elif object.kind == ObjectBase.Kind.STONE:
+		_spawn_sparks(object.global_position, Color("b8c6dc"), 22)
+	elif object.kind == ObjectBase.Kind.WOOD:
+		_spawn_sparks(object.global_position, Color("d18a4b"), 18)
+		_spawn_juice(object.global_position, Color("6b3a1f"), 10)
+	elif object.kind == ObjectBase.Kind.GLASS:
+		_spawn_sparks(object.global_position, Color("a9f7ff"), 24)
+	else:
+		_spawn_juice(object.global_position, accent, 18)
+
+	if not object.is_fragment:
+		var cut_sprite := object.get_cut_sprite_name()
+		if cut_sprite != "" and not stage_split:
+			_sprite_burst(cut_sprite, object.global_position, object.body_radius * 2.6, 0.16)
+
+
+func _sprite_burst(sprite_name: String, world_position: Vector2, target_size: float, duration: float) -> void:
+	if _effects and _effects.has_method("sprite_burst"):
+		_effects.call("sprite_burst", "objects", sprite_name, world_position, target_size, duration)
+
+
+func _distance_to_segment(point: Vector2, a: Vector2, b: Vector2) -> float:
+	var ab := b - a
+	var length_squared := ab.length_squared()
+	if length_squared < 0.0001:
+		return point.distance_to(a)
+	var t := clampf((point - a).dot(ab) / length_squared, 0.0, 1.0)
+	return point.distance_to(a + ab * t)
 
 
 ## Разбить половины на нужное количество кусков (стекло, камень и т.п.).

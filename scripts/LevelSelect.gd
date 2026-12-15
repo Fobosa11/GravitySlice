@@ -1,0 +1,245 @@
+class_name LevelSelect
+extends Control
+## Экран «50 головоломок»: строгая сетка 5 × N, карточки 110×110,
+## крупные номера, звёзды из ui_sheet и читаемые заголовки тем.
+
+const GAME_SCENE := "res://scenes/Game.tscn"
+const MAIN_SCENE := "res://scenes/Main.tscn"
+const CYAN := Color("4ff0ff")
+const PINK := Color("ff4fd8")
+const GOLD := Color("ffd93d")
+const MUTED := Color("b0b0d0")
+const DIM := Color("6a6a8a")
+
+var _transition: ColorRect
+var _launching := false
+
+
+func _ready() -> void:
+	Engine.time_scale = 1.0
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_build_interface()
+	_build_transition()
+
+
+func _build_interface() -> void:
+	var margin := MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margin.add_theme_constant_override("margin_left", 16)
+	margin.add_theme_constant_override("margin_right", 16)
+	margin.add_theme_constant_override("margin_top", 16)
+	margin.add_theme_constant_override("margin_bottom", 12)
+	add_child(margin)
+
+	var root := VBoxContainer.new()
+	root.add_theme_constant_override("separation", 10)
+	margin.add_child(root)
+
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 12)
+	root.add_child(header)
+
+	var back := _nav_button("НАЗАД", 124.0, "icon_arrow_left")
+	back.pressed.connect(_go_back)
+	header.add_child(back)
+
+	var title := _label("50 ГОЛОВОЛОМОК", 24, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.add_theme_constant_override("outline_size", 8)
+	title.add_theme_color_override("font_outline_color", Color("20113a"))
+	header.add_child(title)
+
+	var continue_button := _nav_button("ПРОДОЛЖИТЬ", 160.0, "icon_play")
+	continue_button.pressed.connect(_continue_pressed)
+	header.add_child(continue_button)
+
+	var progress := _label(
+		"РЕШЕНО: %d/%d    ★ %d/%d" % [
+			SaveManager.get_solved_puzzles(),
+			PuzzleData.PUZZLE_COUNT,
+			SaveManager.get_total_puzzle_stars(),
+			PuzzleData.PUZZLE_COUNT * 3,
+		],
+		14,
+		MUTED,
+		HORIZONTAL_ALIGNMENT_CENTER
+	)
+	root.add_child(progress)
+
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	root.add_child(scroll)
+
+	var content := VBoxContainer.new()
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	content.add_theme_constant_override("separation", 12)
+	scroll.add_child(content)
+
+	var all_levels := PuzzleData.all()
+	var current_id := SaveManager.get_next_puzzle()
+	for theme in PuzzleData.THEMES:
+		_add_theme(content, int(theme["id"]), String(theme["title"]), String(theme["range"]), all_levels, current_id)
+
+	var footer := _label(
+		"ЗВЁЗДЫ ДАЮТСЯ ЗА ТОЧНОСТЬ: ЧЕМ МЕНЬШЕ РАЗРЕЗОВ, ТЕМ ВЫШЕ РЕЗУЛЬТАТ.",
+		12,
+		DIM,
+		HORIZONTAL_ALIGNMENT_CENTER
+	)
+	root.add_child(footer)
+
+
+func _add_theme(
+	parent: VBoxContainer,
+	theme_id: int,
+	theme_title: String,
+	range_text: String,
+	all_levels: Array,
+	current_id: int
+) -> void:
+	var theme_levels: Array = []
+	for puzzle in all_levels:
+		if int(puzzle.get("theme", 0)) == theme_id:
+			theme_levels.append(puzzle)
+	var theme_stars := 0
+	for puzzle in theme_levels:
+		theme_stars += SaveManager.get_puzzle_stars(int(puzzle["id"]))
+	var max_stars := theme_levels.size() * 3
+
+	var header_panel := PanelContainer.new()
+	var header_style: StyleBox = UIStyle.panel_style("panel_small", Color(0.11, 0.11, 0.24, 0.72), 10.0)
+	if header_style == null:
+		var fallback := StyleBoxFlat.new()
+		fallback.bg_color = Color(0.06, 0.06, 0.15, 0.75)
+		fallback.border_color = Color(CYAN, 0.18)
+		fallback.set_border_width_all(1)
+		fallback.set_corner_radius_all(10)
+		header_style = fallback
+	header_panel.add_theme_stylebox_override("panel", header_style)
+	parent.add_child(header_panel)
+
+	var header_margin := MarginContainer.new()
+	header_margin.add_theme_constant_override("margin_left", 12)
+	header_margin.add_theme_constant_override("margin_right", 12)
+	header_margin.add_theme_constant_override("margin_top", 7)
+	header_margin.add_theme_constant_override("margin_bottom", 7)
+	header_panel.add_child(header_margin)
+
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 8)
+	header_margin.add_child(line)
+
+	var number := _label("%02d" % theme_id, 20, PINK, HORIZONTAL_ALIGNMENT_LEFT)
+	number.custom_minimum_size.x = 42.0
+	line.add_child(number)
+
+	var name_label := _label("%s   ·   %s" % [theme_title, range_text], 20, CYAN, HORIZONTAL_ALIGNMENT_LEFT)
+	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.add_child(name_label)
+
+	var star_label := _label("★ %d/%d" % [theme_stars, max_stars], 16, GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
+	star_label.custom_minimum_size.x = 86.0
+	line.add_child(star_label)
+
+	var center := CenterContainer.new()
+	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(center)
+
+	var grid := GridContainer.new()
+	grid.columns = 5
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 12)
+	center.add_child(grid)
+
+	for puzzle in theme_levels:
+		var id := int(puzzle["id"])
+		var stars := SaveManager.get_puzzle_stars(id)
+		var unlocked := SaveManager.is_puzzle_unlocked(id)
+		var card := LevelCard.new()
+		card.setup(id, String(puzzle.get("name", "")), stars, unlocked, id == current_id)
+		card.pressed.connect(_start_puzzle.bind(id))
+		grid.add_child(card)
+
+	var spacer := Control.new()
+	spacer.custom_minimum_size.y = 4.0
+	parent.add_child(spacer)
+
+
+func _nav_button(text: String, width: float, icon_name: String) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.custom_minimum_size = Vector2(width, 52.0)
+	button.focus_mode = Control.FOCUS_NONE
+	button.add_theme_font_size_override("font_size", 17)
+	button.add_theme_color_override("font_color", CYAN.lightened(0.2))
+	button.add_theme_color_override("font_hover_color", Color.WHITE)
+	button.add_theme_color_override("font_outline_color", Color("070711"))
+	button.add_theme_constant_override("outline_size", 4)
+	button.add_theme_stylebox_override("normal", _button_style(Color(CYAN, 0.06)))
+	button.add_theme_stylebox_override("hover", _button_style(Color(CYAN, 0.18)))
+	button.add_theme_stylebox_override("pressed", _button_style(Color(CYAN, 0.3)))
+	button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	UIStyle.apply_icon(button, icon_name, 18)
+	return button
+
+
+func _button_style(fill: Color) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = fill
+	style.border_color = Color(CYAN, 0.55)
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(12)
+	style.content_margin_left = 12.0
+	style.content_margin_right = 12.0
+	return style
+
+
+func _label(text: String, font_size: int, color: Color, align: HorizontalAlignment) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.horizontal_alignment = align
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", color)
+	label.add_theme_color_override("font_outline_color", Color("070711"))
+	label.add_theme_constant_override("outline_size", 4)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return label
+
+
+func _start_puzzle(id: int) -> void:
+	if _launching:
+		return
+	Session.start_puzzle(id)
+	_launch_game()
+
+
+func _continue_pressed() -> void:
+	_start_puzzle(SaveManager.get_next_puzzle())
+
+
+func _go_back() -> void:
+	if _launching:
+		return
+	get_tree().change_scene_to_file(MAIN_SCENE)
+
+
+func _launch_game() -> void:
+	if _launching:
+		return
+	_launching = true
+	_transition.mouse_filter = Control.MOUSE_FILTER_STOP
+	var tween := create_tween()
+	tween.tween_property(_transition, "color:a", 1.0, 0.22)
+	await tween.finished
+	get_tree().change_scene_to_file(GAME_SCENE)
+
+
+func _build_transition() -> void:
+	_transition = ColorRect.new()
+	_transition.color = Color(0.02, 0.01, 0.05, 0.0)
+	_transition.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_transition.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_transition.z_index = 100
+	add_child(_transition)

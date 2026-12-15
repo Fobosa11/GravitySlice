@@ -1,25 +1,26 @@
 # Грави-Режь — Gravity Slice
 
 Неоновый 2D-прототип для **Godot 4.x / GDScript**: свайпом разрезаешь объекты,
-получаешь физические половины, режешь осколки повторно, а гравитация меняет
-направление. Есть три режима, **50 головоломок**, локальный прогресс и атласная
-графика из двух PNG-листов.
+получаешь физические половины, режешь осколки повторно, проходишь стадии
+трещин и распада, а гравитация меняет направление. Есть три режима,
+**50 головоломок**, локальный прогресс и атласная графика из двух PNG-листов.
 
-Версия исходников: **1.0.0**. Игра полностью офлайн: сеть, реклама и аналитика
+Версия исходников: **1.1.0**. Игра полностью офлайн: сеть, реклама и аналитика
 не используются, в Android-манифесте нет `android.permission.INTERNET`.
 
 ![Главное меню](docs/menu.png)
-![Выбор головоломок](docs/puzzle_select.png)
+![Выбор головоломок](docs/level_select.png)
 ![Головоломка](docs/puzzle.png)
 ![Игровое поле](docs/gameplay.png)
+![Заметная бомба](docs/bomb.png)
 ![Экран результата](docs/result.png)
 
 ## Скачать
 
 - GitHub: [Fobosa11/GravitySlice](https://github.com/Fobosa11/GravitySlice)
-- Релиз: [Грави-Режь v1.0.0](https://github.com/Fobosa11/GravitySlice/releases/tag/v1.0.0)
-- Android APK: [GravitySlice-1.0.0-debug.apk](https://github.com/Fobosa11/GravitySlice/releases/download/v1.0.0/GravitySlice-1.0.0-debug.apk)
-  (33 197 243 байта, SHA-256 `C78EE548CDB00CE68E26139CBFB6808D488C1053ACA0213A436C393BE71FBBA6`)
+- Релиз: [Грави-Режь v1.1.0](https://github.com/Fobosa11/GravitySlice/releases/tag/v1.1.0)
+- Android APK: [GravitySlice-1.1.0-debug.apk](https://github.com/Fobosa11/GravitySlice/releases/download/v1.1.0/GravitySlice-1.1.0-debug.apk)
+  (32 169 604 байта, SHA-256 `BD69EA8B5C2471083C7D135FF9F19514C4F0C6900379F42DFD30610CBA5EB0B6`)
 
 ## Запуск
 
@@ -74,7 +75,55 @@ godot --path .
 - **Цепные реакции**: осколок со скоростью > 500 px/s режет другой объект.
 - **Hit-stop 0.05 с** при каждом разрезе, частицы, искры и след среза.
 - **Пул объектов** `ObjectPool` переиспользует тела исходных объектов.
-- **Трещины дерева**: первый разрез — трещина, второй/третий — распад.
+
+## Многостадийные объекты
+
+У исходного объекта есть стадии: `0` — целый, `1` — треснутый, `2` — распад.
+Поля `stage`, `max_stage`, `textures`, `slice_speed_threshold` и
+`is_multi_stage` задаются в `ObjectBase.gd`, а правила типов — в
+`ObjectConfig.gd`.
+
+| Тип | Стадии | Поведение |
+|---|---|---|
+| Фрукт | 0 → 1 | Один разрез: 2 половины; осколки режутся дальше |
+| Лёд | 0 → 1 → 2 | Первый разрез — `ice_melting`, куб уменьшается и тает сам через 3 с; второй — 6–8 ледяных осколков с таянием 1.5 с |
+| Дерево | 0 → 1 → 2 | Первый — `wood_cracked`, второй — 2–3 щепки |
+| Камень | 0 → 1 → 2 | Только быстрый свайп; `stone_cracked`, затем `stone_shattered` и 3–4 осколка |
+| Стекло | 0 → 2 | Один разрез сразу даёт 4–6 хрупких осколков, исчезающих через 2 с |
+| Композит | 0 → 1 | Распадается на фруктовую и каменную сущности, каждая далее по своим правилам |
+| Замороженный фрукт | 0 → 1 → 2 | Первый разрез снимает лёд, второй делит яблоко |
+| Бомба | — | Не режется: взрыв и поражение |
+
+`SliceSystem` проверяет `slice_speed_threshold` (камень/дерево), вызывает
+`object.on_slice(impulse)`, а при достижении `split_stage` создаёт осколки.
+Промежуточная стадия оставляет один объект, меняет текстуру, размер, рисует
+трещину и запускает частицы. Для льда работает автотаяние.
+`split_into_pieces(count, piece_scene)` оставлен точкой расширения для
+кастомных распадов.
+
+## Заметные бомбы
+
+`BombVisual.gd` рисует поверх `bomb_red`:
+
+- пульсирующее красно-оранжевое свечение и кольцо радиусом `+6 px`;
+- 3-кадровое мерцание искры фитиля;
+- дрожание на 1–2 px при приближении свайпа;
+- только чёрный корпус, красный контур и жёлтая искра — без розовых оттенков.
+
+При касании бомба взрывается, выбрасывает импульс на окружающие тела и
+завершает забег.
+
+## UI «50 головоломок»
+
+Экран `LevelSelect.tscn` использует единые карточки **110×110**:
+
+- крупная цифра уровня (30 px);
+- 3 звезды 17 px из `star_full`/`star_empty`;
+- пройденные — `node_done_cyan`, яркая циановая рамка и свечение;
+- текущий — `node_current` и пульсирующая рамка;
+- закрытые — `node_locked`, приглушённая цифра и `icon_lock`;
+- пять колонок, отступы 12 px, вертикальный скролл;
+- заголовки тем на `panel_small`, звёзды темы `★ N/24` (или `/30` для 10 уровней).
 
 ## Режимы
 
@@ -251,23 +300,26 @@ GravitySlice/
 │       └── objects/           # 64 PNG
 ├── docs/
 │   ├── menu.png
-│   ├── puzzle_select.png
+│   ├── level_select.png
 │   ├── gameplay.png
 │   ├── puzzle.png
+│   ├── bomb.png
 │   ├── result.png
 │   ├── release-v0.9.0.md
-│   └── release-v1.0.0.md
+│   ├── release-v1.0.0.md
+│   └── release-v1.1.0.md
 ├── scenes/
 │   ├── Main.tscn
 │   ├── Game.tscn
-│   ├── PuzzleSelect.tscn
+│   ├── LevelSelect.tscn
 │   ├── Fragment.tscn
 │   ├── PuzzleTarget.tscn
 │   ├── UI/HUD.tscn
 │   └── Objects/
 │       ├── Fruit.tscn  Stone.tscn  Bomb.tscn
 │       ├── Ice.tscn    Wood.tscn   Star.tscn
-│       └── Glass.tscn
+│       ├── Glass.tscn  Composite.tscn
+│       └── FrozenFruit.tscn
 ├── scripts/
 │   ├── Session.gd              # autoload: режим и id головоломки
 │   ├── SaveManager.gd          # autoload: progress.cfg + миграция
@@ -278,10 +330,13 @@ GravitySlice/
 │   ├── UIStyle.gd              # StyleBoxTexture-помощники
 │   ├── MainMenu.gd
 │   ├── MenuBackground.gd
-│   ├── PuzzleSelect.gd
+│   ├── LevelSelect.gd
+│   ├── LevelCard.gd
 │   ├── GameManager.gd
 │   ├── PuzzleManager.gd
 │   ├── PuzzleData.gd           # все 50 уровней
+│   ├── ObjectConfig.gd         # stage-правила типов
+│   ├── BombVisual.gd           # кольцо, пульс, искра, дрожание
 │   ├── SliceSystem.gd
 │   ├── PolygonCutter.gd
 │   ├── ObjectBase.gd
@@ -313,25 +368,26 @@ godot --headless --path . res://tests/AllPuzzles.tscn
 ```
 
 Последний прогон: **SmokeTest — PASS, 0 failures**, **AllPuzzles — PASS**.
-`SmokeTest` не портит существующий прогресс: файл `progress.cfg` резервируется
-и восстанавливается после теста.
+`SmokeTest` проверяет многостадийные камень/дерево/лёд/стекло, композит,
+замороженный фрукт, поведение бомбы, а также 50 карточек 110×110.
+Файл `progress.cfg` резервируется и восстанавливается после теста.
 
 ## Сборка Android
 
 Нужны Android SDK, JDK 17 и установленные export templates Godot 4.7.2.
 В `export_presets.cfg` уже задан пресет `Android` (`com.fobosa11.gravityslice`,
-значение versionCode 2, versionName 1.0.0, arm64-v8a, без интернета).
+значение versionCode 3, versionName 1.1.0, arm64-v8a, без интернета).
 
 ```bash
-godot --headless --path . --export-debug "Android" "build/GravitySlice-1.0.0-debug.apk"
+godot --headless --path . --export-debug "Android" "build/GravitySlice-1.1.0-debug.apk"
 ```
 
-Проверочная сборка: **33 197 243 байта**, SHA-256
-`C78EE548CDB00CE68E26139CBFB6808D488C1053ACA0213A436C393BE71FBBA6`.
+Проверочная сборка: **32 169 604 байта**, SHA-256
+`BD69EA8B5C2471083C7D135FF9F19514C4F0C6900379F42DFD30610CBA5EB0B6`.
 APK подписан debug-ключом, архитектура `arm64-v8a`, `minSdk 24`, без интернет-разрешения.
 
-Релиз **v1.0.0** опубликован в GitHub Releases вместе с этим APK.
-Предыдущий релиз `v0.9.0` оставлен как история раннего прототипа.
+Релиз **v1.1.0** опубликован в GitHub Releases вместе с этим APK.
+Предыдущие релизы `v0.9.0` и `v1.0.0` оставлены как история.
 
 ## Оптимизация и ограничения
 

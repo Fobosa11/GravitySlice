@@ -13,6 +13,7 @@ var gravity_vector: Vector2 = Vector2(0.0, 420.0)
 
 func _ready() -> void:
 	z_index = 20
+	add_to_group("effects")
 	set_process(false)
 
 

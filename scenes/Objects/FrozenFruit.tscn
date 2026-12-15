@@ -1,0 +1,16 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ObjectBase.gd" id="1_object"]
+
+[node name="FrozenFruit" type="RigidBody2D"]
+mass = 1.25
+script = ExtResource("1_object")
+kind = 0
+body_radius = 54.0
+score = 15
+slices_required = 1
+sliceable = true
+min_slice_speed = 0.0
+target_fragments = 2
+config_type = "frozen_fruit"
+sprite_name = "apple"

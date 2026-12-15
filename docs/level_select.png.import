@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c0i4t1khxlwg6"
-path="res://.godot/imported/puzzle_select.png-7180d80191b6d5a47258559540e24a62.ctex"
+uid="uid://bjl8sxx043h5r"
+path="res://.godot/imported/level_select.png-7abfa333887da175ca9d7232ac9dadd5.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://docs/puzzle_select.png"
-dest_files=["res://.godot/imported/puzzle_select.png-7180d80191b6d5a47258559540e24a62.ctex"]
+source_file="res://docs/level_select.png"
+dest_files=["res://.godot/imported/level_select.png-7abfa333887da175ca9d7232ac9dadd5.ctex"]
 
 [params]
 
