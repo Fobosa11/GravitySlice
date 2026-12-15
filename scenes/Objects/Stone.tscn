@@ -12,4 +12,3 @@ slices_required = 1
 sliceable = true
 min_slice_speed = 1350.0
 target_fragments = 4
-config_type = "stone"

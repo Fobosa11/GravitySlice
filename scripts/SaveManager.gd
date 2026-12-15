@@ -20,6 +20,12 @@ func _ready() -> void:
 	_ensure_defaults()
 
 
+## Перечитать прогресс с диска (например, после смены сцены или в тестах).
+func reload_from_disk() -> void:
+	_load_data()
+	_ensure_defaults()
+
+
 func _ensure_defaults() -> void:
 	for i in range(1, LEVEL_COUNT + 1):
 		if not campaign_best.has(i):

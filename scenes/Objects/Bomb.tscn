@@ -12,4 +12,3 @@ slices_required = 1
 sliceable = false
 min_slice_speed = 0.0
 target_fragments = 0
-config_type = "bomb"

@@ -37,7 +37,7 @@ func _build_interface() -> void:
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	center.add_child(column)
 
-	var eyebrow := _label("GRAVITY SLICE  //  OFFLINE  //  1.1", 15, Color(CYAN, 0.72), HORIZONTAL_ALIGNMENT_CENTER)
+	var eyebrow := _label("GRAVITY SLICE  //  OFFLINE  //  1.0.1", 15, Color(CYAN, 0.72), HORIZONTAL_ALIGNMENT_CENTER)
 	column.add_child(eyebrow)
 
 	var title := _label("ГРАВИ-РЕЖЬ", 68, Color("f5f2ff"), HORIZONTAL_ALIGNMENT_CENTER)
@@ -102,7 +102,7 @@ func _build_interface() -> void:
 	tip.add_theme_constant_override("line_spacing", 5)
 	tip_panel.add_child(tip)
 
-	var footer := _label("ВЕРСИЯ 1.1  ·  50 ГОЛОВОЛОМОК  ·  GODOT 4.x", 13, Color(MUTED, 0.55), HORIZONTAL_ALIGNMENT_CENTER)
+	var footer := _label("ВЕРСИЯ 1.0.1  ·  50 ГОЛОВОЛОМОК  ·  GODOT 4.x", 13, Color(MUTED, 0.55), HORIZONTAL_ALIGNMENT_CENTER)
 	column.add_child(footer)
 
 	_refresh_buttons()

@@ -16,7 +16,6 @@ enum Kind {
 }
 
 signal impacted(fragment: ObjectBase, other: ObjectBase, contact_point: Vector2)
-signal split_requested(object: ObjectBase, count: int)
 
 const LAYER_WALLS := 1
 const LAYER_OBJECTS := 2
@@ -37,14 +36,6 @@ const LAYER_FRAGMENTS := 4
 @export var fragment_lifetime: float = 18.0
 @export var melt_after: float = -1.0
 @export var sprite_name: String = ""
-@export var config_type: String = ""
-
-## Многостадийность исходного объекта.
-@export var stage: int = 0
-@export var max_stage: int = 1
-@export var textures: Array[String] = []
-@export var slice_speed_threshold: float = 0.0
-@export var is_multi_stage: bool = true
 
 var polygon: PackedVector2Array = PackedVector2Array()
 var slices_taken: int = 0
@@ -77,17 +68,10 @@ var _default_fragment_target: int = 2
 var _child_melt_time: float = -1.0
 var _shape_override: String = ""
 var _has_sprite: bool = false
-var _stage_config: Dictionary = {}
-var _stage_ready_to_split: bool = false
-var _stage_changed: bool = false
-var _stage_melt_timer: float = -1.0
-var _stage_dissolving: bool = false
-var _stage_base_radius: float = 0.0
-var _stage_base_mass: float = 1.0
-var _bomb_visual: Node2D
+var _bomb_halo: Node2D
 
 const FRUIT_SPRITES := ["apple", "watermelon", "orange", "banana", "grapes", "strawberry", "pear", "peach"]
-const BOMB_VISUAL_SCRIPT := preload("res://scripts/BombVisual.gd")
+const BOMB_HALO_SCRIPT := preload("res://scripts/BombHalo.gd")
 
 
 func _ready() -> void:
@@ -128,20 +112,15 @@ func _ready() -> void:
 		polygon = _make_polygon(kind, body_radius)
 	if not is_fragment:
 		_choose_palette()
-		if config_type == "":
-			config_type = ObjectConfig.type_for_kind(kind)
 		if sprite_name == "":
 			sprite_name = _default_sprite_for_kind()
-		_load_stage_config()
-		if _stage_config.get("behavior", "") != "bomb":
-			target_fragments = maxi(target_fragments, int(_stage_config.get("pieces", 2)))
 
 	_build_visual_nodes()
 	_build_collision()
 	if not is_fragment:
 		apply_sprite()
 		if kind == Kind.BOMB:
-			_build_bomb_visual()
+			_build_bomb_halo()
 
 	if is_fragment:
 		if not body_entered.is_connected(_on_body_entered):
@@ -155,14 +134,15 @@ func _ready() -> void:
 	set_physics_process(true)
 
 
-func _build_bomb_visual() -> void:
-	if _bomb_visual != null:
+## Красный ореол вокруг бомбы. Не меняет спрайт и физику — только читаемость.
+func _build_bomb_halo() -> void:
+	if _bomb_halo != null:
 		return
-	_bomb_visual = BOMB_VISUAL_SCRIPT.new()
-	_bomb_visual.name = "BombVisual"
-	if _bomb_visual.has_method("setup"):
-		_bomb_visual.call("setup", self)
-	add_child(_bomb_visual)
+	_bomb_halo = BOMB_HALO_SCRIPT.new()
+	_bomb_halo.name = "BombHalo"
+	if _bomb_halo.has_method("setup"):
+		_bomb_halo.call("setup", self)
+	add_child(_bomb_halo)
 
 
 func _process(delta: float) -> void:
@@ -175,24 +155,16 @@ func _process(delta: float) -> void:
 	if is_fragment:
 		if melt_after > 0.0 and _age >= melt_after and _melt_started < 0.0:
 			_start_melt()
+
+		if _melt_started >= 0.0:
+			var progress := clampf((_age - _melt_started) / 0.42, 0.0, 1.0)
+			modulate.a = 1.0 - progress
+			if progress >= 1.0:
+				queue_free()
+				return
+
 		if _age >= fragment_lifetime:
 			queue_free()
-			return
-	else:
-		# Лёд на stage 1 тает сам через 3 секунды.
-		if _stage_melt_timer > 0.0 and not _stage_dissolving:
-			_stage_melt_timer = maxf(0.0, _stage_melt_timer - delta)
-			if _stage_melt_timer <= 0.0:
-				_auto_melt_stage()
-
-	if _melt_started >= 0.0:
-		var progress := clampf((_age - _melt_started) / 0.42, 0.0, 1.0)
-		modulate.a = 1.0 - progress
-		if progress >= 1.0:
-			if is_fragment:
-				queue_free()
-			else:
-				retire()
 			return
 
 	queue_redraw()
@@ -244,11 +216,6 @@ func activate_at(spawn_position: Vector2, spawn_velocity: Vector2, spin: float) 
 	_melt_started = -1.0
 	modulate = Color.WHITE
 	melt_after = -1.0
-	stage = 0
-	_stage_ready_to_split = false
-	_stage_melt_timer = -1.0
-	_stage_dissolving = false
-	_stage_changed = false
 
 	# Сбрасываем возможные настройки предыдущей головоломки.
 	body_radius = _default_radius
@@ -270,7 +237,6 @@ func activate_at(spawn_position: Vector2, spawn_velocity: Vector2, spin: float) 
 	linear_velocity = spawn_velocity
 	angular_velocity = spin
 	gravity_scale = 0.82
-	scale = Vector2.ONE
 	freeze = false
 	sleeping = false
 	visible = true
@@ -281,13 +247,9 @@ func activate_at(spawn_position: Vector2, spawn_velocity: Vector2, spin: float) 
 	_register_groups()
 	_choose_palette()
 	sprite_name = _default_sprite_for_kind()
-	_load_stage_config()
-	polygon = _make_polygon(kind, body_radius)
 	_build_visual_nodes()
 	_build_collision()
 	apply_sprite()
-	if kind == Kind.BOMB:
-		_build_bomb_visual()
 
 
 ## Дополнительная настройка исходного объекта в головоломке.
@@ -297,189 +259,21 @@ func configure_initial(config: Dictionary) -> void:
 	mass = maxf(0.05, _default_mass * size_scale * size_scale)
 	_shape_override = String(config.get("shape", ""))
 	max_slice_depth = clampi(int(config.get("slices", 3)), 1, 12)
+	target_fragments = clampi(int(config.get("fragments", _default_fragment_target)), 2, 10)
 	slices_required = maxi(1, int(config.get("required", _default_slices_required)))
 	min_slice_speed = float(config.get("min_speed", _default_min_slice_speed))
 	_child_melt_time = float(config.get("melt", -1.0))
 	if _shape_override != "":
 		# Для особых форм оставляем процедурный неон.
 		sprite_name = ""
-	elif config_type == "composite":
-		sprite_name = "composite"
-	elif config_type == "frozen_fruit":
-		sprite_name = "apple"
 	elif kind == Kind.STONE and size_scale >= 1.35:
 		sprite_name = "boulder"
 	elif sprite_name == "":
 		sprite_name = _default_sprite_for_kind()
-	_load_stage_config()
 	polygon = _make_polygon(kind, body_radius)
 	_build_visual_nodes()
 	_build_collision()
-	apply_stage_texture()
-
-
-## Загрузить правила stage-системы для текущего типа и спрайта.
-func _load_stage_config() -> void:
-	if is_fragment:
-		return
-	if config_type == "":
-		config_type = ObjectConfig.type_for_kind(kind)
-	_stage_config = ObjectConfig.get_config(config_type, sprite_name)
-	max_stage = maxi(1, int(_stage_config.get("max_stage", 1)))
-	textures.clear()
-	for texture_name in _stage_config.get("textures", []):
-		textures.append(String(texture_name))
-	slice_speed_threshold = float(_stage_config.get("slice_speed_threshold", 0.0))
-	is_multi_stage = String(_stage_config.get("behavior", "split")) != "bomb"
-	stage = 0
-	_stage_ready_to_split = false
-	_stage_changed = false
-	_stage_melt_timer = -1.0
-	_stage_dissolving = false
-	_stage_base_radius = body_radius
-	_stage_base_mass = mass
-	var pieces := int(_stage_config.get("pieces", target_fragments))
-	if pieces > 0:
-		target_fragments = clampi(pieces, 2, 10)
-	if _shape_override == "" and not textures.is_empty():
-		sprite_name = textures[0]
-
-
-## Переход стадии. Метод возвращает через should_split_now(), пора ли
-## создавать физические осколки. Геометрию режет SliceSystem.
-func on_slice(impulse: Vector2) -> void:
-	if is_fragment or kind == Kind.BOMB or not is_multi_stage:
-		return
-	_stage_changed = false
-	var behavior := String(_stage_config.get("behavior", "split"))
-	if behavior == "one_shot_split":
-		stage = max_stage
-	else:
-		stage = mini(stage + 1, max_stage)
-	_stage_ready_to_split = stage >= int(_stage_config.get("split_stage", max_stage))
-	_stage_changed = true
-
-	var stage_melt := float(_stage_config.get("stage_melt", -1.0))
-	if not _stage_ready_to_split and stage > 0 and stage_melt > 0.0:
-		_stage_melt_timer = stage_melt
-	else:
-		_stage_melt_timer = -1.0
-
-	_apply_stage_visual()
-	_flash = 1.0
-	apply_central_impulse(impulse)
-	queue_redraw()
-	if _stage_ready_to_split:
-		split_into_pieces(int(_stage_config.get("pieces", 2)), null)
-
-
-## Точка расширения: SliceSystem сам создаёт геометрические осколки,
-## потому что только у него есть линия реза и общий лимит 80.
-func split_into_pieces(count: int, _piece_scene: PackedScene) -> void:
-	split_requested.emit(self, count)
-
-
-func should_split_now() -> bool:
-	return _stage_ready_to_split
-
-
-func get_stage_behavior() -> String:
-	return String(_stage_config.get("behavior", "split"))
-
-
-func get_stage_piece_count() -> int:
-	return int(_stage_config.get("pieces", target_fragments))
-
-
-func get_stage_piece_melt() -> float:
-	return float(_stage_config.get("piece_melt", -1.0))
-
-
-func get_stage_particles() -> String:
-	return String(_stage_config.get("particles", "juice"))
-
-
-func get_stage_texture_name() -> String:
-	if textures.is_empty():
-		return ""
-	return textures[clampi(stage, 0, textures.size() - 1)]
-
-
-func _apply_stage_visual() -> void:
-	var scales: Array = _stage_config.get("stage_scales", [1.0])
-	var factor := 1.0
-	if not scales.is_empty():
-		factor = float(scales[clampi(stage, 0, scales.size() - 1)])
-	if absf(factor - 1.0) > 0.001:
-		body_radius = _stage_base_radius * factor
-		mass = maxf(0.05, _stage_base_mass * factor * factor)
-		polygon = _make_polygon(kind, body_radius)
-		_build_visual_nodes()
-		_build_collision()
-	apply_stage_texture()
-
-
-func apply_stage_texture() -> void:
-	if is_fragment:
-		return
-	if _shape_override != "":
-		# Процедурная форма не должна получить чужую текстуру из пула.
-		_has_sprite = false
-		if _fill != null:
-			_fill.texture = null
-			_fill.uv = PackedVector2Array()
-			_fill.color = _body_color
-		return
-	if textures.is_empty():
-		return
-	sprite_name = textures[clampi(stage, 0, textures.size() - 1)]
-	if _fill != null:
-		apply_sprite()
-
-
-## Трещина без импульса — для промежуточной стадии.
-func add_stage_crack(global_a: Vector2, global_b: Vector2) -> void:
-	var inverse := global_transform.affine_inverse()
-	var local_a := inverse * global_a
-	var local_b := inverse * global_b
-	var hits := Geometry2D.intersect_polyline_with_polygon(
-		PackedVector2Array([local_a, local_b]), polygon
-	)
-	var crack := PolygonCutter.intersection_edge(hits)
-	if crack.size() < 2:
-		var center := PolygonCutter.centroid_of(polygon)
-		var direction := (local_b - local_a).normalized()
-		if direction.length_squared() < 0.001:
-			direction = Vector2.RIGHT
-		crack = PackedVector2Array([center - direction * body_radius, center + direction * body_radius])
-	_cracks.append(crack)
-	_flash = 1.0
-	queue_redraw()
-
-
-func _auto_melt_stage() -> void:
-	if _stage_dissolving:
-		return
-	_stage_dissolving = true
-	stage = max_stage
-	_stage_melt_timer = -1.0
-	collision_layer = 0
-	collision_mask = 0
-	_melt_started = _age
-	if _stage_config.get("particles", "") == "ice":
-		var effects := get_tree().get_first_node_in_group("effects")
-		if effects != null and effects.has_method("juice"):
-			effects.call("juice", global_position, _accent, 18, 300.0)
-
-
-func set_visual_jitter(offset: Vector2) -> void:
-	if _fill != null:
-		_fill.position = offset
-
-
-func alert_near_swipe() -> void:
-	if _bomb_visual != null and _bomb_visual.has_method("alert"):
-		_bomb_visual.call("alert")
+	apply_sprite()
 
 
 ## Настройка нового осколка. Вызывается до добавления Fragment в дерево.
@@ -498,13 +292,6 @@ func setup_fragment(
 	dust: bool = false
 ) -> void:
 	is_fragment = true
-	is_multi_stage = false
-	stage = 0
-	max_stage = 0
-	textures.clear()
-	slice_speed_threshold = 0.0
-	_stage_ready_to_split = false
-	_stage_melt_timer = -1.0
 	polygon = local_polygon
 	_accent = accent
 	_body_color = color
@@ -654,7 +441,7 @@ func _default_sprite_for_kind() -> String:
 		Kind.STONE:
 			return "stone"
 		Kind.BOMB:
-			return "bomb_red"
+			return "bomb"
 		Kind.ICE:
 			return "ice_cube"
 		Kind.WOOD:
@@ -701,8 +488,6 @@ func accepts_slice_at(speed: float) -> bool:
 			return false
 		if get_slice_area() < min_area_to_slice:
 			return false
-	if not is_fragment and slice_speed_threshold > 0.0 and speed < slice_speed_threshold:
-		return false
 	if kind == Kind.STONE and speed < min_slice_speed:
 		return false
 	return true
